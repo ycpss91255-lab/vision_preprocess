@@ -1,7 +1,7 @@
 //! CONTINUOUS-mode behaviour of `FrameSource`, exercised through the public API only.
 
-use std::cell::Cell;
-use std::rc::Rc;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::Arc;
 
 use frame_source_core::{Config, FrameSource, Stamped};
 
@@ -19,13 +19,23 @@ fn s<T>(stamp_ns: i64, data: T) -> Stamped<T> {
     Stamped { stamp_ns, data }
 }
 
-/// Id generator producing `<prefix>-1`, `<prefix>-2`, …; the returned cell counts calls.
-fn counter(prefix: &'static str) -> (Box<dyn FnMut() -> String>, Rc<Cell<u32>>) {
-    let calls = Rc::new(Cell::new(0u32));
-    let c = Rc::clone(&calls);
+/// Number of times an id generator has been called.
+#[derive(Clone)]
+struct Calls(Arc<AtomicU32>);
+
+impl Calls {
+    fn get(&self) -> u32 {
+        self.0.load(Ordering::SeqCst)
+    }
+}
+
+/// Send id generator producing `<prefix>-1`, `<prefix>-2`, …, plus its call count.
+fn counter(prefix: &'static str) -> (Box<dyn FnMut() -> String + Send>, Calls) {
+    let calls = Calls(Arc::new(AtomicU32::new(0)));
+    let c = calls.clone();
     let gen = Box::new(move || {
-        c.set(c.get() + 1);
-        format!("{prefix}-{}", c.get())
+        let n = c.0.fetch_add(1, Ordering::SeqCst) + 1;
+        format!("{prefix}-{n}")
     });
     (gen, calls)
 }
@@ -208,4 +218,86 @@ fn once_during_continuous_uses_given_id_and_does_not_consume_id_gen() {
         .expect("continuous unaffected by once");
     assert_eq!(second.request_id, "cont-2");
     assert_eq!(calls.get(), 2);
+}
+
+// --- round-3 addendum ---
+
+#[test]
+fn continuous_publishes_when_a_depth_within_tolerance_arrives_after_an_out_of_tolerance_one() {
+    let mut src = source(10);
+    let (gen, calls) = counter("cont");
+    src.start_continuous(gen);
+    assert!(src.push_color(s(100, "color-100")).is_none());
+    assert!(src.push_depth(s(500, "depth-500")).is_none());
+    assert!(src.push_camera_info(s(100, "info-100")).is_none());
+
+    let frame = src
+        .push_depth(s(105, "depth-105"))
+        .expect("set {100, 105, 100} now within tolerance");
+
+    assert_eq!(frame.request_id, "cont-1");
+    assert_eq!(frame.stamp_ns, 100);
+    assert_eq!(frame.depth, "depth-105");
+    assert_eq!(calls.get(), 1);
+}
+
+#[test]
+fn continuous_push_completing_two_sets_at_once_publishes_only_the_newest() {
+    // tolerance 50: info-150 completes both {100,100,150} and {200,200,150}
+    let mut src = source(50);
+    let (gen, calls) = counter("cont");
+    src.start_continuous(gen);
+    src.push_color(s(100, "color-100"));
+    src.push_color(s(200, "color-200"));
+    src.push_depth(s(100, "depth-100"));
+    assert!(src.push_depth(s(200, "depth-200")).is_none());
+
+    let frame = src.push_camera_info(s(150, "info-150")).expect("newest set");
+
+    assert_eq!(frame.request_id, "cont-1");
+    assert_eq!(frame.stamp_ns, 200);
+    assert_eq!(frame.color, "color-200");
+    assert_eq!(frame.depth, "depth-200");
+    assert_eq!(calls.get(), 1);
+    // the older set is never published afterwards
+    assert!(src.push_depth(s(99, "depth-99")).is_none());
+    assert_eq!(calls.get(), 1);
+}
+
+#[test]
+fn set_buffered_before_start_is_published_on_first_push_after_start() {
+    let mut src = source(10);
+    assert!(src.push_color(s(100, "color-100")).is_none());
+    assert!(src.push_depth(s(100, "depth-100")).is_none());
+    assert!(src.push_camera_info(s(100, "info-100")).is_none());
+
+    let (gen, calls) = counter("cont");
+    src.start_continuous(gen);
+    let frame = src
+        .push_camera_info(s(100, "info-100b"))
+        .expect("already-buffered set published on first push");
+
+    assert_eq!(frame.request_id, "cont-1");
+    assert_eq!(frame.stamp_ns, 100);
+    assert_eq!(frame.camera_info, "info-100b");
+    assert_eq!(calls.get(), 1);
+}
+
+#[test]
+fn restart_after_stop_does_not_publish_set_with_older_color_stamp() {
+    let mut src = source(10);
+    let (gen, _calls) = counter("cont");
+    src.start_continuous(gen);
+    src.push_color(s(200, "color-200"));
+    src.push_depth(s(200, "depth-200"));
+    assert!(src.push_camera_info(s(200, "info-200")).is_some());
+    src.stop();
+
+    let (gen2, calls2) = counter("again");
+    src.start_continuous(gen2);
+    assert!(src.push_color(s(100, "color-100")).is_none());
+    assert!(src.push_depth(s(100, "depth-100")).is_none());
+    assert!(src.push_camera_info(s(100, "info-100")).is_none());
+
+    assert_eq!(calls2.get(), 0);
 }
