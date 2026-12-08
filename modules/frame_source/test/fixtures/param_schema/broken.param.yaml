@@ -1,0 +1,4 @@
+/**:
+  ros__parameters:
+    topics: [~/input/frame
+    score_threshold: 0.5

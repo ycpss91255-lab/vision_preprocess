@@ -1,0 +1,37 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Parameters for demo_node",
+  "type": "object",
+  "definitions": {
+    "demo_node": {
+      "type": "object",
+      "properties": {
+        "topics": {
+          "type": "object",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": { "frame": { "type": "string" } },
+              "required": ["frame"]
+            }
+          },
+          "required": ["input"]
+        },
+        "score_threshold": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+        "max_detections": { "type": "integer", "minimum": 1, "maximum": 100 }
+      },
+      "required": ["topics", "score_threshold", "max_detections"]
+    }
+  },
+  "properties": {
+    "/**": {
+      "type": "object",
+      "properties": {
+        "ros__parameters": { "$ref": "#/definitions/demo_node" }
+      },
+      "required": ["ros__parameters"]
+    }
+  },
+  "required": ["/**"],
+  "additionalProperties": false
+}

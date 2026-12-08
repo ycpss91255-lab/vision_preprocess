@@ -1,0 +1,25 @@
+# Repo default parameters of frame_source: every default lives here, not in code.
+/**:
+  ros__parameters:
+    topics:
+      input:
+        data: ~/input/data
+      output:
+        data: ~/output/data
+    # Between processing stages: reliable, volatile, keep last.
+    qos:
+      input:
+        data:
+          reliability: reliable
+          durability: volatile
+          history: keep_last
+          depth: 10
+      output:
+        data:
+          reliability: reliable
+          durability: volatile
+          history: keep_last
+          depth: 10
+    processing:
+      # Put in front of every input message.
+      prefix: "processed: "

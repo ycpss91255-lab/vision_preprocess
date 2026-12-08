@@ -1,0 +1,10 @@
+/**:
+  ros__parameters:
+    topics:
+      input:
+        frame: ~/input/frame
+    score_threshold: 0.5
+    max_detections: 10
+demo_node:
+  ros__parameters:
+    score_threshold: 0.9
