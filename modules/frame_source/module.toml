@@ -1,0 +1,20 @@
+# frame_source's ports for the scheduler (pipeline_scheduler module
+# contract). Port names match the node's ~/input/<port> and ~/output/<port>.
+[module]
+name = "frame_source"
+
+[[inputs]]
+port = "color"
+type = "sensor_msgs/msg/Image"
+
+[[inputs]]
+port = "depth"
+type = "sensor_msgs/msg/Image"
+
+[[inputs]]
+port = "camera_info"
+type = "sensor_msgs/msg/CameraInfo"
+
+[[outputs]]
+port = "frame"
+type = "vision_interfaces/msg/Frame"

@@ -1,0 +1,40 @@
+# Repo default parameters of frame_source: every default lives here, not in code.
+/**:
+  ros__parameters:
+    # Largest accepted stamp spread (max - min, ns) of a color / depth /
+    # camera_info set. 10 ms: provisional, to be confirmed on #1.
+    tolerance_ns: 10000000
+    # Messages kept per input; the oldest is dropped beyond this.
+    buffer_size: 10
+    topics:
+      input:
+        color: ~/input/color
+        depth: ~/input/depth
+        camera_info: ~/input/camera_info
+      output:
+        frame: ~/output/frame
+    qos:
+      # Straight from the camera driver: sensor data QoS (REP 2003).
+      input:
+        color:
+          reliability: best_effort
+          durability: volatile
+          history: keep_last
+          depth: 5
+        depth:
+          reliability: best_effort
+          durability: volatile
+          history: keep_last
+          depth: 5
+        camera_info:
+          reliability: best_effort
+          durability: volatile
+          history: keep_last
+          depth: 5
+      # Between processing stages: reliable, volatile, keep last.
+      output:
+        frame:
+          reliability: reliable
+          durability: volatile
+          history: keep_last
+          depth: 10

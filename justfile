@@ -1,6 +1,20 @@
-image := "frame_source-dev"
+# Repo-level entry point. Everything runs inside Docker (workspace rule).
+# python3 + PyYAML for tests/ci/ci_workflow_test.py: the shared rust-base
+# image, not a module image, so test-ci builds nothing.
+ci_image := "ghcr.io/ycpss91255-lab/ros_node-rs:main-rust-base"
+root := justfile_directory()
 
-# Check the CI workflow (.github/workflows/ci.yaml) has the required `gate` job.
+# CI workflow checks, then every module's tests.
+test:
+    just -f "{{root}}/justfile" test-ci
+    for j in "{{root}}"/modules/*/justfile; do just -f "$j" test || exit 1; done
+
+# Static checks of the CI (.github/workflows/main.yaml, .base, setup.toml,
+# module Dockerfiles); repo mounted read-only.
 test-ci:
-    {{just_executable()}} -f {{justfile_directory()}}/modules/frame_source/justfile build-image
-    docker run --rm -u $(id -u):$(id -g) -v {{justfile_directory()}}:/work -w /work {{image}} python3 tests/ci_gate_test.py
+    docker run --rm -u "$(id -u):$(id -g)" -v "{{root}}:/repo:ro" -w /repo \
+        {{ci_image}} python3 -I tests/ci/ci_workflow_test.py
+
+# Every module's lint (modules/*/justfile `lint`).
+lint:
+    for j in "{{root}}"/modules/*/justfile; do just -f "$j" lint || exit 1; done

@@ -1,0 +1,10 @@
+[module]
+name = "demo"
+
+[[inputs]]
+port = "image"
+type = "sensor_msgs/msg/Image"
+
+[[outputs]]
+port = "image"
+type = "demo_msgs/msg/Result"

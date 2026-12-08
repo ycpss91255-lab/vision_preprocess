@@ -1,0 +1,2 @@
+Not a .rs file, must be ignored by the lint:
+node.declare_parameter("x").default(1).mandatory()

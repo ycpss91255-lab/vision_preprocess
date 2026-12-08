@@ -1,0 +1,8 @@
+# Repo default parameter file: topic defaults live here, not in code.
+/**:
+  ros__parameters:
+    topics:
+      input:
+        data: ~/input/data
+      output:
+        data: ~/output/data
