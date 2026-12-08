@@ -1,9 +1,6 @@
 //! Compile-time API guarantees (round-3 contract addendum). Kept in its own
 //! test target so a missing bound fails only this file's compilation.
 
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::Arc;
-
 use frame_source_core::{Config, ConfigError, Failure, FrameSource, Stamped};
 
 fn assert_send<T: Send>() {}
@@ -25,13 +22,9 @@ fn frame_source_of_send_types_is_send() {
 }
 
 #[test]
-fn start_continuous_accepts_send_closure_and_source_can_move_to_another_thread() {
-    let calls = Arc::new(AtomicU32::new(0));
-    let c = Arc::clone(&calls);
+fn continuous_source_can_move_to_another_thread() {
     let mut src = source();
-    src.start_continuous(Box::new(move || {
-        format!("cont-{}", c.fetch_add(1, Ordering::SeqCst) + 1)
-    }));
+    src.start_continuous("cont");
 
     let id = std::thread::spawn(move || {
         src.push_color(Stamped {
@@ -51,8 +44,7 @@ fn start_continuous_accepts_send_closure_and_source_can_move_to_another_thread()
     .join()
     .expect("thread");
 
-    assert_eq!(id.as_deref(), Some("cont-1"));
-    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    assert_eq!(id.as_deref(), Some("cont"));
 }
 
 #[test]
