@@ -85,21 +85,14 @@ impl<C: Clone, D: Clone, I: Clone> FrameSource<C, D, I> {
     /// than the last published one, stamped with the CONTINUOUS request id.
     fn publish_if_new(&mut self) -> Option<Frame<C, D, I>> {
         let request_id = self.continuous_id.as_ref()?;
-        let latest = find_match(
-            &self.color,
-            &self.depth,
-            &self.camera_info,
-            self.config.tolerance_ns,
-        )
-        .ok()?;
-        if self
-            .last_published_ns
-            .is_some_and(|last| latest.stamp_ns() <= last)
-        {
+        let latest = self.latest_match().ok()?;
+        let stamp_ns = latest.stamp_ns();
+        if self.last_published_ns.is_some_and(|last| stamp_ns <= last) {
             return None;
         }
-        self.last_published_ns = Some(latest.stamp_ns());
-        Some(latest.to_frame(request_id.clone()))
+        let frame = latest.to_frame(request_id.clone());
+        self.last_published_ns = Some(stamp_ns);
+        Some(frame)
     }
 }
 

@@ -41,7 +41,6 @@ fn continuous_push_before_set_is_complete_returns_none() {
 
     assert!(src.push_depth(s(100, "depth-100")).is_none());
     assert!(src.push_color(s(100, "color-100")).is_none());
-
 }
 
 #[test]
@@ -71,7 +70,6 @@ fn continuous_does_not_republish_same_set_when_more_depth_or_info_arrives() {
     assert!(src.push_depth(s(95, "depth-95")).is_none());
     assert!(src.push_camera_info(s(100, "info-100b")).is_none());
     assert!(src.push_camera_info(s(92, "info-92")).is_none());
-
 }
 
 #[test]
@@ -86,7 +84,6 @@ fn continuous_does_not_republish_when_older_color_arrives() {
     src.push_depth(s(100, "depth-100"));
     src.push_camera_info(s(100, "info-100"));
     assert!(src.push_color(s(100, "color-100")).is_none());
-
 }
 
 #[test]
@@ -120,7 +117,6 @@ fn continuous_does_not_publish_set_whose_spread_exceeds_tolerance() {
     assert!(src.push_color(s(100, "color-100")).is_none());
     assert!(src.push_depth(s(500, "depth-500")).is_none());
     assert!(src.push_camera_info(s(100, "info-100")).is_none());
-
 }
 
 #[test]
@@ -132,7 +128,6 @@ fn push_after_stop_returns_none() {
     assert!(src.push_color(s(100, "color-100")).is_none());
     assert!(src.push_depth(s(100, "depth-100")).is_none());
     assert!(src.push_camera_info(s(100, "info-100")).is_none());
-
 }
 
 #[test]
@@ -268,5 +263,4 @@ fn restart_after_stop_does_not_publish_set_with_older_color_stamp() {
     assert!(src.push_color(s(100, "color-100")).is_none());
     assert!(src.push_depth(s(100, "depth-100")).is_none());
     assert!(src.push_camera_info(s(100, "info-100")).is_none());
-
 }
