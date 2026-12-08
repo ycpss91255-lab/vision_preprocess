@@ -133,7 +133,9 @@ fn continuous_publishes_again_with_next_id_for_newer_color_set() {
 
     assert!(src.push_color(s(200, "color-200")).is_none());
     assert!(src.push_depth(s(200, "depth-200")).is_none());
-    let second = src.push_camera_info(s(200, "info-200")).expect("second set");
+    let second = src
+        .push_camera_info(s(200, "info-200"))
+        .expect("second set");
 
     assert_eq!(first.request_id, "cont-1");
     assert_eq!(second.request_id, "cont-2");
@@ -252,7 +254,9 @@ fn continuous_push_completing_two_sets_at_once_publishes_only_the_newest() {
     src.push_depth(s(100, "depth-100"));
     assert!(src.push_depth(s(200, "depth-200")).is_none());
 
-    let frame = src.push_camera_info(s(150, "info-150")).expect("newest set");
+    let frame = src
+        .push_camera_info(s(150, "info-150"))
+        .expect("newest set");
 
     assert_eq!(frame.request_id, "cont-1");
     assert_eq!(frame.stamp_ns, 200);

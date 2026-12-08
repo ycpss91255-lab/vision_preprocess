@@ -31,7 +31,6 @@ impl<C: Clone, D: Clone, I: Clone> Match<'_, C, D, I> {
     }
 }
 
-
 /// Finds the latest set whose spread (`max(stamp) - min(stamp)`) is within
 /// `tolerance_ns`.
 ///

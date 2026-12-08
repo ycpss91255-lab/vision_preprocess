@@ -100,7 +100,10 @@ fn once_with_spread_over_tolerance_fails_with_best_spread_and_tolerance_in_failu
     );
     let message = failure.to_string();
     assert!(message.contains("450"), "message lacks spread: {message}");
-    assert!(message.contains("120"), "message lacks tolerance: {message}");
+    assert!(
+        message.contains("120"),
+        "message lacks tolerance: {message}"
+    );
 }
 
 #[test]
@@ -111,7 +114,10 @@ fn once_with_no_input_message_names_the_missing_input() {
 
     let message = expect_failure(&mut src, "req-1").to_string().to_lowercase();
 
-    assert!(message.contains("depth"), "message lacks missing input: {message}");
+    assert!(
+        message.contains("depth"),
+        "message lacks missing input: {message}"
+    );
 }
 
 #[test]
@@ -122,7 +128,9 @@ fn once_with_spread_exactly_equal_to_tolerance_succeeds() {
     src.push_depth(s(1_100, "depth-1100"));
     src.push_camera_info(s(1_050, "info-1050"));
 
-    let frame = src.once("req-edge").expect("boundary spread must be accepted");
+    let frame = src
+        .once("req-edge")
+        .expect("boundary spread must be accepted");
 
     assert_eq!(frame.request_id, "req-edge");
     assert_eq!(frame.stamp_ns, 1_000);
