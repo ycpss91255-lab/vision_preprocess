@@ -20,14 +20,14 @@ IN_TOPICS="$(printf '%s\n' "${COLOR_TOPIC}" "${DEPTH_TOPIC}" "${INFO_TOPIC}" | s
 # Ports: <dir>.<port> as in topics.<dir>.<port> / qos.<dir>.<port>.
 PORTS=(input.color input.depth input.camera_info output.frame)
 # Message type of each port (module.toml).
-declare -A PORT_TYPE=(
+declare -gA PORT_TYPE=(
   [input.color]=sensor_msgs/msg/Image
   [input.depth]=sensor_msgs/msg/Image
   [input.camera_info]=sensor_msgs/msg/CameraInfo
   [output.frame]=vision_interfaces/msg/Frame
 )
 # Topic of each port under namespace /t with the repo param file.
-declare -A PORT_TOPIC=(
+declare -gA PORT_TOPIC=(
   [input.color]="${COLOR_TOPIC}"
   [input.depth]="${DEPTH_TOPIC}"
   [input.camera_info]="${INFO_TOPIC}"
