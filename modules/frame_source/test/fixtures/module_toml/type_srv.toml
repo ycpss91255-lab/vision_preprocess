@@ -1,0 +1,10 @@
+[module]
+name = "demo"
+
+[[inputs]]
+port = "image"
+type = "pkg/srv/X"
+
+[[outputs]]
+port = "result"
+type = "demo_msgs/msg/Result"

@@ -13,7 +13,7 @@ ros := "source /opt/ros/${ROS_DISTRO}/setup.bash && "
 build-image:
     docker build --target devel -t {{image}} {{dir}}
 
-# Build the devel-test image (devel + bats + jsonschema).
+# Build the devel-test image (devel + bats + jsonschema + tomli).
 build-test-image:
     docker build --target devel-test -t {{test_image}} {{dir}}
 

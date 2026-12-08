@@ -5,7 +5,7 @@
 # Stages:
 #   devel       rust-base + the workspace's crates pre-fetched, so cargo runs
 #               offline in `just test` / `just lint`
-#   devel-test  devel + test-only tools (bats, python3-jsonschema)
+#   devel-test  devel + test-only tools (bats, python3-jsonschema, python3-tomli)
 #
 # Build context: this directory (modules/frame_source).
 
@@ -40,10 +40,12 @@ FROM devel AS devel-test
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 
 # script/lint/param_schema.sh validates config/*.param.yaml against
-# schema/*.schema.json (draft-07); PyYAML comes with the ROS base image.
+# schema/*.schema.json (draft-07); test/lib/module_toml_check.py reads
+# module.toml with tomli (Python 3.10, no tomllib). PyYAML comes with the
+# ROS base image.
 # hadolint ignore=DL3008
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends python3-jsonschema && \
+    apt-get install -y --no-install-recommends python3-jsonschema python3-tomli && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 

@@ -1,0 +1,5 @@
+[module]
+name = "demo"
+
+[request_params]
+keys = ["level", ""]

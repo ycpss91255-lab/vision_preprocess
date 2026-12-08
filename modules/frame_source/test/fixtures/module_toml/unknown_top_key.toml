@@ -1,0 +1,5 @@
+[module]
+name = "demo"
+
+[extra]
+x = 1
