@@ -22,6 +22,16 @@
     "frame_source": {
       "type": "object",
       "properties": {
+        "tolerance_ns": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Largest accepted stamp spread (max - min, ns) of a color / depth / camera_info set."
+        },
+        "buffer_size": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Messages kept per input; the oldest is dropped beyond this."
+        },
         "topics": {
           "type": "object",
           "properties": {
@@ -72,7 +82,7 @@
           "additionalProperties": false
         }
       },
-      "required": ["topics", "qos", "processing"],
+      "required": ["tolerance_ns", "buffer_size", "topics", "qos", "processing"],
       "additionalProperties": false
     }
   },

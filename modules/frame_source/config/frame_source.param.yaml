@@ -1,6 +1,11 @@
 # Repo default parameters of frame_source: every default lives here, not in code.
 /**:
   ros__parameters:
+    # Largest accepted stamp spread (max - min, ns) of a color / depth /
+    # camera_info set. 10 ms: provisional, to be confirmed on #1.
+    tolerance_ns: 10000000
+    # Messages kept per input; the oldest is dropped beyond this.
+    buffer_size: 10
     topics:
       input:
         data: ~/input/data
