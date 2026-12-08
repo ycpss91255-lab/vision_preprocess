@@ -1,5 +1,5 @@
-# Shared helpers for the specs that run the example node frame_source
-# (06_example_node, 07_param_layers_qos). Load after test_helper.
+# Shared helpers for the specs that run the node frame_source
+# (06_example_node, 07_param_layers_qos, 10_ready). Load after test_helper.
 #
 # The repo is colcon-built once per container run from its own writable
 # copy (${RS_WS}/node_src). That copy also gets files planted under config/
@@ -11,8 +11,28 @@
 # timeout; node_teardown stops the node (and the launch process).
 
 NODE=/t/frame_source
-IN_TOPIC=/t/frame_source/input/data
-OUT_TOPIC=/t/frame_source/output/data
+COLOR_TOPIC=/t/frame_source/input/color
+DEPTH_TOPIC=/t/frame_source/input/depth
+INFO_TOPIC=/t/frame_source/input/camera_info
+OUT_TOPIC=/t/frame_source/output/frame
+# Sorted, as node_topics prints them.
+IN_TOPICS="$(printf '%s\n' "${COLOR_TOPIC}" "${DEPTH_TOPIC}" "${INFO_TOPIC}" | sort)"
+# Ports: <dir>.<port> as in topics.<dir>.<port> / qos.<dir>.<port>.
+PORTS=(input.color input.depth input.camera_info output.frame)
+# Message type of each port (module.toml).
+declare -A PORT_TYPE=(
+  [input.color]=sensor_msgs/msg/Image
+  [input.depth]=sensor_msgs/msg/Image
+  [input.camera_info]=sensor_msgs/msg/CameraInfo
+  [output.frame]=vision_interfaces/msg/Frame
+)
+# Topic of each port under namespace /t with the repo param file.
+declare -A PORT_TOPIC=(
+  [input.color]="${COLOR_TOPIC}"
+  [input.depth]="${DEPTH_TOPIC}"
+  [input.camera_info]="${INFO_TOPIC}"
+  [output.frame]="${OUT_TOPIC}"
+)
 NODE_WS="${RS_WS}/node_ws"
 NODE_SRC="${RS_WS}/node_src"
 
@@ -102,17 +122,6 @@ repo_params() {
   echo "${f}"
 }
 
-# The processing.prefix value written in a param file.
-prefix_in() {
-  python3 -c '
-import sys, yaml
-p = yaml.safe_load(open(sys.argv[1]))["/**"]["ros__parameters"]["processing"]["prefix"]
-if not isinstance(p, str):
-    sys.exit("processing.prefix is not a string: %r" % (p,))
-print(p)
-' "$1"
-}
-
 # start_node <cmd...>: run cmd under timeout (its own process group), in
 # the background.
 start_node() {
@@ -162,8 +171,8 @@ dump_node_log() {
   cat "${NODE_LOG}"
 }
 
-# wait_for_endpoints: poll `ros2 node info /t/frame_source` until it shows a
-# subscriber and a publisher of its own (~30 s). Sets SUBS / PUBS.
+# wait_for_endpoints: poll `ros2 node info /t/frame_source` until it shows
+# all its subscribers (3) and a publisher of its own (~30 s). Sets SUBS / PUBS.
 wait_for_endpoints() {
   local info=""
   SUBS="" PUBS=""
@@ -176,7 +185,7 @@ wait_for_endpoints() {
     info="$(ros2 node info --no-daemon --spin-time 1 "${NODE}" 2>/dev/null)" || true
     SUBS="$(node_topics Subscribers "${info}")"
     PUBS="$(node_topics Publishers "${info}")"
-    [[ -n "${SUBS}" && -n "${PUBS}" ]] && return 0
+    [[ "$(grep -c . <<<"${SUBS}")" -ge 3 && -n "${PUBS}" ]] && return 0
     sleep 1
   done
   echo "timed out waiting for ${NODE} endpoints; last info:"
@@ -185,27 +194,101 @@ wait_for_endpoints() {
   return 1
 }
 
-# roundtrip <text>: publish std_msgs/String <text> on the input until one
-# message arrives on the output; prints the received data.
-roundtrip() {
-  local text="$1" got="${BATS_TEST_TMPDIR}/echo.out"
-  wait_for_endpoints || return 1
-  timeout --kill-after=5 30 ros2 topic echo --no-daemon --once --field data "${OUT_TOPIC}" std_msgs/msg/String \
-    >"${got}" 2>&1 &
-  local echo_pid=$!
-  timeout --signal=INT --kill-after=5 40 ros2 topic pub -r 2 "${IN_TOPIC}" std_msgs/msg/String \
-    "{data: '${text}'}" >/dev/null 2>&1 3>&- &
-  PUB_PID=$!
-  local rc=0
-  wait "${echo_pid}" || rc=$?
-  kill -INT "${PUB_PID}" 2>/dev/null || true
-  if [[ "${rc}" -ne 0 ]]; then
-    echo "no message on ${OUT_TOPIC} (echo exit ${rc}):"
-    cat "${got}"
-    dump_node_log
-    return 1
-  fi
-  # `--field data` prints the value, then a `---` separator. Read by the specs.
-  # shellcheck disable=SC2034
-  RECEIVED="$(sed '/^---$/d' "${got}")"
+# endpoint_info <topic> <PUBLISHER|SUBSCRIPTION>: poll `ros2 topic info -v`
+# until node /t/frame_source shows that endpoint on the topic (~30 s);
+# prints "<type> <Reliability> <Durability>", e.g.
+# "sensor_msgs/msg/Image RELIABLE VOLATILE".
+endpoint_info() {
+  local topic="$1" kind="$2" info="" got=""
+  for _ in $(seq 1 15); do
+    if ! kill -0 "${NODE_PID}" 2>/dev/null; then
+      echo "node exited early" >&2
+      cat "${NODE_LOG}" >&2
+      return 1
+    fi
+    info="$(ros2 topic info -v --no-daemon "${topic}" 2>/dev/null)" || true
+    got="$(awk -v kind="${kind}" '
+      function flush() {
+        if (name == "frame_source" && ns == "/t" && type == kind) print mtype, rel, dur
+        name = ns = type = rel = dur = ""
+      }
+      /^Type:/ { mtype = $2 }
+      /^Node name:/ { flush(); name = $3 }
+      /^Node namespace:/ { ns = $3 }
+      /^Endpoint type:/ { type = $3 }
+      /^  Reliability:/ { rel = $2 }
+      /^  Durability:/ { dur = $2 }
+      END { flush() }
+    ' <<<"${info}")"
+    if [[ -n "${got}" ]]; then
+      echo "${got}"
+      return 0
+    fi
+    sleep 1
+  done
+  echo "timed out waiting for /t/frame_source ${kind} on ${topic}; last info:" >&2
+  echo "${info}" >&2
+  cat "${NODE_LOG}" >&2
+  return 1
+}
+
+# Endpoint kind of a port direction.
+port_kind() {
+  case "$1" in
+    input.*) echo SUBSCRIPTION ;;
+    output.*) echo PUBLISHER ;;
+  esac
+}
+
+# param_edit <in> <out> <dotted.name> [<yaml value>]: copy a param file with
+# one parameter set to the value, or removed when no value is given. On
+# removal, parent maps left empty are removed too (rcl's YAML parser rejects
+# an empty map).
+param_edit() {
+  python3 -c '
+import sys, yaml
+d = yaml.safe_load(open(sys.argv[1]))
+root = d["/**"]["ros__parameters"]
+*path, last = sys.argv[3].split(".")
+chain = [root]
+for k in path:
+    chain.append(chain[-1].setdefault(k, {}))
+if len(sys.argv) > 4:
+    chain[-1][last] = yaml.safe_load(sys.argv[4])
+else:
+    del chain[-1][last]
+    for parent, k in reversed(list(zip(chain, path))):
+        if parent[k]:
+            break
+        del parent[k]
+yaml.safe_dump(d, open(sys.argv[2], "w"))
+' "$@"
+}
+
+# param_get <file> <dotted.name>: the value under /** ros__parameters.
+param_get() {
+  python3 -c '
+import sys, yaml
+v = yaml.safe_load(open(sys.argv[1]))["/**"]["ros__parameters"]
+for k in sys.argv[2].split("."):
+    v = v[k]
+print(v)
+' "$1" "$2"
+}
+
+# start_fails <ros args...>: `ros2 run` the node in /t (bats `run`, 30 s
+# timeout); the caller checks status and output.
+start_fails() {
+  run timeout --signal=INT --kill-after=5 30 ros2 run frame_source_ros frame_source \
+    --ros-args -r __ns:=/t "$@"
+  echo "exit=${status}"
+  echo "${output}"
+}
+
+# exited_by_itself: after start_fails, the node exited non-zero on its own
+# (not killed by the timeout).
+exited_by_itself() {
+  [ "${status}" -ne 0 ] || { echo "node exited 0"; return 1; }
+  [ "${status}" -ne 124 ] && [ "${status}" -ne 137 ] ||
+    { echo "node did not exit by itself (timeout: exit ${status})"; return 1; }
 }

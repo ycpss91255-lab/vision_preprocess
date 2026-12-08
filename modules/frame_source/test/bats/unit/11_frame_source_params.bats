@@ -6,8 +6,10 @@
 #     tolerance_ns  integer >= 0  max stamp spread of color/depth/camera_info
 #     buffer_size   integer >= 1  messages kept per input
 #   Defaults live only in the param file (no default in code, D46/D50) and
-#   schema/frame_source.schema.json validates it. Removing the template
-#   example's parameters (processing.*) comes with the node rewrite (R3).
+#   schema/frame_source.schema.json validates it. The template example's
+#   parameters (processing.*) and its port `data` do not belong to this
+#   module: topics.* / qos.* have exactly the ports input.color,
+#   input.depth, input.camera_info and output.frame.
 #
 # Each schema case writes a modified copy of the repo param file to
 # BATS_TEST_TMPDIR and validates it with script/lint/param_schema.sh.
@@ -138,6 +140,54 @@ accepted() {
 
 @test "schema accepts buffer_size 1" {
   accepted 'p["buffer_size"] = 1'
+}
+
+# --- template example removed --------------------------------------------------
+
+@test "param file has no template example parameter processing.*" {
+  run param_value processing
+  echo "${output}"
+  [ "${status}" -ne 0 ]
+}
+
+@test "schema rejects the template example parameter processing.prefix" {
+  run schema_declares processing
+  echo "${output}"
+  [ "${status}" -ne 0 ]
+  variant 'p["processing"] = {"prefix": "processed: "}'
+  run "${PS}" "${VARIANT}" "${SCHEMA}"
+  echo "exit=${status}"
+  echo "${output}"
+  [ "${status}" -eq 1 ]
+  grep -q processing <<<"${output}"
+}
+
+@test "param file topics.* and qos.* have exactly the frame_source ports (no data port)" {
+  run python3 -c '
+import json, sys, yaml
+p = yaml.safe_load(open(sys.argv[1]))["/**"]["ros__parameters"]
+want = {"input": ["camera_info", "color", "depth"], "output": ["frame"]}
+for group in ("topics", "qos"):
+    got = {d: sorted(p.get(group, {}).get(d, {})) for d in ("input", "output")}
+    print(group, json.dumps(got, sort_keys=True))
+    if got != want:
+        sys.exit("%s ports %s, want %s" % (group, got, want))
+' "${CONFIG}"
+  echo "${output}"
+  [ "${status}" -eq 0 ]
+}
+
+@test "schema rejects the template example port data in topics and qos" {
+  variant 'p["topics"]["input"]["data"] = "~/input/data"'
+  run "${PS}" "${VARIANT}" "${SCHEMA}"
+  echo "exit=${status}"; echo "${output}"
+  [ "${status}" -eq 1 ]
+  grep -q data <<<"${output}"
+  variant 'p["qos"]["output"]["data"] = dict(p["qos"]["output"]["frame"])'
+  run "${PS}" "${VARIANT}" "${SCHEMA}"
+  echo "exit=${status}"; echo "${output}"
+  [ "${status}" -eq 1 ]
+  grep -q data <<<"${output}"
 }
 
 # --- no default in code --------------------------------------------------------

@@ -1,17 +1,19 @@
 #!/usr/bin/env bats
-# Issue #1, second slice, step 2: parameter layers and QoS of the example
-# node frame_source (doc/node-spec.md, "參數分層" and "QoS").
+# Parameter layers and QoS of the node frame_source (template node-spec,
+# "參數分層" and "QoS"), on its ports input.color, input.depth,
+# input.camera_info and output.frame.
 #
 # Parameter layers, later wins: repo param file < deployment param file <
 # ROS param at start (-p). launch/frame_source.launch.xml takes the deployment
 # param file as the launch argument DEPLOY_ARG (default empty = none); when
-# given, it is loaded after the repo param file.
+# given, it is loaded after the repo param file. The layers are observed on
+# the topic parameters topics.<dir>.<port>.
 #
 # QoS: every endpoint's QoS comes from the parameters
-# qos.<input|output>.<port>.{reliability,durability,history,depth}; their
-# defaults live in the repo param file only (no default in code). The schema
-# requires them and restricts their values. `ros2 topic info -v` shows a
-# remote endpoint's reliability and durability; history and depth show as
+# qos.<dir>.<port>.{reliability,durability,history,depth}, one set per port;
+# their defaults live in the repo param file only (no default in code). The
+# schema requires them and restricts their values. `ros2 topic info -v` shows
+# a remote endpoint's reliability and durability; history and depth show as
 # UNKNOWN there, so those two are checked through the param file, the schema
 # and the mandatory-parameter tests only.
 #
@@ -41,42 +43,6 @@ teardown() {
   node_teardown
 }
 
-# param_get <file> <dotted.name>: the value under /** ros__parameters.
-param_get() {
-  python3 -c '
-import sys, yaml
-v = yaml.safe_load(open(sys.argv[1]))["/**"]["ros__parameters"]
-for k in sys.argv[2].split("."):
-    v = v[k]
-print(v)
-' "$1" "$2"
-}
-
-# param_edit <in> <out> <dotted.name> [<yaml value>]: copy a param file with
-# one parameter set to the value, or removed when no value is given. On
-# removal, parent maps left empty are removed too (rcl's YAML parser rejects
-# an empty map).
-param_edit() {
-  python3 -c '
-import sys, yaml
-d = yaml.safe_load(open(sys.argv[1]))
-root = d["/**"]["ros__parameters"]
-*path, last = sys.argv[3].split(".")
-chain = [root]
-for k in path:
-    chain.append(chain[-1].setdefault(k, {}))
-if len(sys.argv) > 4:
-    chain[-1][last] = yaml.safe_load(sys.argv[4])
-else:
-    del chain[-1][last]
-    for parent, k in reversed(list(zip(chain, path))):
-        if parent[k]:
-            break
-        del parent[k]
-yaml.safe_dump(d, open(sys.argv[2], "w"))
-' "$@"
-}
-
 # The other value of a two-valued QoS policy.
 flip() {
   case "$1" in
@@ -88,49 +54,20 @@ flip() {
   esac
 }
 
-# endpoint_qos <topic> <PUBLISHER|SUBSCRIPTION>: poll `ros2 topic info -v`
-# until node /t/frame_source shows that endpoint on the topic (~30 s); prints
-# "<Reliability> <Durability>", e.g. "RELIABLE VOLATILE".
-endpoint_qos() {
-  local topic="$1" kind="$2" info="" got=""
-  for _ in $(seq 1 15); do
-    if ! kill -0 "${NODE_PID}" 2>/dev/null; then
-      echo "node exited early" >&2
-      cat "${NODE_LOG}" >&2
-      return 1
-    fi
-    info="$(ros2 topic info -v --no-daemon "${topic}" 2>/dev/null)" || true
-    got="$(awk -v kind="${kind}" '
-      function flush() {
-        if (name == "frame_source" && ns == "/t" && type == kind) print rel, dur
-        name = ns = type = rel = dur = ""
-      }
-      /^Node name:/ { flush(); name = $3 }
-      /^Node namespace:/ { ns = $3 }
-      /^Endpoint type:/ { type = $3 }
-      /^  Reliability:/ { rel = $2 }
-      /^  Durability:/ { dur = $2 }
-      END { flush() }
-    ' <<<"${info}")"
-    if [[ -n "${got}" ]]; then
-      echo "${got}"
-      return 0
-    fi
-    sleep 1
-  done
-  echo "timed out waiting for /t/frame_source ${kind} on ${topic}; last info:" >&2
-  echo "${info}" >&2
-  cat "${NODE_LOG}" >&2
-  return 1
-}
-
-# expect_qos <topic> <kind> <reliability> <durability> (param spelling).
+# expect_qos <port> <reliability> <durability> (param spelling): the node's
+# endpoint of <port> on its repo-file topic has that QoS.
 expect_qos() {
   local got want
-  got="$(endpoint_qos "$1" "$2")" || return 1
-  want="$(tr '[:lower:]' '[:upper:]' <<<"$3 $4")"
-  echo "$1 $2: got [${got}] want [${want}]"
+  got="$(endpoint_info "${PORT_TOPIC[$1]}" "$(port_kind "$1")")" || return 1
+  got="${got#* }"
+  want="$(tr '[:lower:]' '[:upper:]' <<<"$2 $3")"
+  echo "$1: got [${got}] want [${want}]"
   [ "${got}" = "${want}" ]
+}
+
+# repo_qos <port> <key>: the repo param file's qos.<port>.<key>.
+repo_qos() {
+  param_get "${REPO_CONFIG}" "qos.$1.$2"
 }
 
 # schema_check <param file>: run param_schema.sh against the repo schema.
@@ -142,35 +79,39 @@ schema_check() {
 
 # --- parameter layers ----------------------------------------------------------
 
-@test "launch with deploy_param_file: the deployment file's prefix wins over the repo file" {
+@test "launch with deploy_param_file: the deployment file's topic wins over the repo file" {
   local deploy="${BATS_TEST_TMPDIR}/deploy.param.yaml"
-  # Only the prefix: every other parameter must still come from the repo file.
+  # Only one topic: every other parameter must still come from the repo file.
   cat >"${deploy}" <<'YAML'
 /**:
   ros__parameters:
-    processing:
-      prefix: "deploy: "
+    topics:
+      input:
+        color: /deploy/color
 YAML
   start_launch "${DEPLOY_ARG}:=${deploy}"
-  roundtrip hello
-  echo "received=[${RECEIVED}]"
-  [ "${RECEIVED}" = "deploy: hello" ]
+  wait_for_endpoints
+  echo "subscribers: ${SUBS}"
+  grep -qx /deploy/color <<<"${SUBS}"
+  grep -qx "${DEPTH_TOPIC}" <<<"${SUBS}"
+  grep -qx "${INFO_TOPIC}" <<<"${SUBS}"
+  if grep -qx "${COLOR_TOPIC}" <<<"${SUBS}"; then echo "repo color topic still used"; false; fi
 }
 
 @test "launch with deploy_param_file: the deployment file overrides a QoS parameter" {
   local deploy="${BATS_TEST_TMPDIR}/deploy.param.yaml" rel dur
-  rel="$(param_get "${REPO_CONFIG}" qos.output.data.reliability)"
-  dur="$(param_get "${REPO_CONFIG}" qos.output.data.durability)"
+  rel="$(repo_qos output.frame reliability)"
+  dur="$(repo_qos output.frame durability)"
   cat >"${deploy}" <<YAML
 /**:
   ros__parameters:
     qos:
       output:
-        data:
+        frame:
           reliability: $(flip "${rel}")
 YAML
   start_launch "${DEPLOY_ARG}:=${deploy}"
-  expect_qos "${OUT_TOPIC}" PUBLISHER "$(flip "${rel}")" "${dur}"
+  expect_qos output.frame "$(flip "${rel}")" "${dur}"
 }
 
 @test "repo file < deployment file < -p: -p wins (ros2 run)" {
@@ -178,146 +119,172 @@ YAML
   cat >"${deploy}" <<'YAML'
 /**:
   ros__parameters:
-    processing:
-      prefix: "deploy: "
+    topics:
+      output:
+        frame: /deploy/frame
 YAML
   start_run --params-file "$(repo_params)" --params-file "${deploy}" \
-    -p processing.prefix:=cli
-  roundtrip hello
-  echo "received=[${RECEIVED}]"
-  [ "${RECEIVED}" = "clihello" ]
+    -p topics.output.frame:=/cli/frame
+  wait_for_endpoints
+  echo "publishers: ${PUBS}"
+  [ "${PUBS}" = /cli/frame ]
+}
+
+# --- topics: param file ---------------------------------------------------------
+
+@test "repo param file sets topics.<dir>.<port> to ~/<dir>/<port> for every port" {
+  local port v
+  for port in "${PORTS[@]}"; do
+    v="$(param_get "${REPO_CONFIG}" "topics.${port}" 2>/dev/null)" ||
+      { echo "missing topics.${port}"; return 1; }
+    echo "topics.${port}=${v}"
+    [ "${v}" = "~/${port%%.*}/${port#*.}" ] || return 1
+  done
+}
+
+@test "schema requires topics.<dir>.<port> for every port" {
+  local port f
+  for port in "${PORTS[@]}"; do
+    f="${BATS_TEST_TMPDIR}/no_topic_${port}.param.yaml"
+    param_edit "${REPO_CONFIG}" "${f}" "topics.${port}"
+    schema_check "${f}"
+    [ "${status}" -eq 1 ] || { echo "accepted without topics.${port}"; return 1; }
+    grep -q "${port#*.}" <<<"${output}" || { echo "does not name ${port}"; return 1; }
+  done
 }
 
 # --- QoS: param file and schema -------------------------------------------------
 
-@test "repo param file sets qos.{input,output}.data.{reliability,durability,history,depth}" {
-  local dir key v
-  for dir in input output; do
+@test "repo param file sets qos.<dir>.<port>.{reliability,durability,history,depth} for every port" {
+  local port key v
+  for port in "${PORTS[@]}"; do
     for key in "${QOS_KEYS[@]}"; do
-      v="$(param_get "${REPO_CONFIG}" "qos.${dir}.data.${key}" 2>/dev/null)" ||
-        { echo "missing qos.${dir}.data.${key}"; return 1; }
-      echo "qos.${dir}.data.${key}=${v}"
+      v="$(repo_qos "${port}" "${key}" 2>/dev/null)" ||
+        { echo "missing qos.${port}.${key}"; return 1; }
+      echo "qos.${port}.${key}=${v}"
     done
   done
 }
 
-@test "schema requires every qos.<dir>.data.* key" {
-  local dir key f
-  for dir in input output; do
+@test "schema requires every qos.<dir>.<port>.* key" {
+  local port key f
+  for port in "${PORTS[@]}"; do
     for key in "${QOS_KEYS[@]}"; do
-      f="${BATS_TEST_TMPDIR}/no_${dir}_${key}.param.yaml"
-      param_edit "${REPO_CONFIG}" "${f}" "qos.${dir}.data.${key}"
+      f="${BATS_TEST_TMPDIR}/no_${port}_${key}.param.yaml"
+      param_edit "${REPO_CONFIG}" "${f}" "qos.${port}.${key}"
       schema_check "${f}"
-      [ "${status}" -eq 1 ] || { echo "accepted without qos.${dir}.data.${key}"; return 1; }
+      [ "${status}" -eq 1 ] || { echo "accepted without qos.${port}.${key}"; return 1; }
       grep -q "${key}" <<<"${output}" || { echo "does not name ${key}"; return 1; }
     done
   done
 }
 
 @test "schema rejects reliability/durability/history values outside the enum" {
-  local dir key f
-  for dir in input output; do
+  local port key f
+  for port in "${PORTS[@]}"; do
     for key in reliability durability history; do
-      f="${BATS_TEST_TMPDIR}/bad_${dir}_${key}.param.yaml"
-      param_edit "${REPO_CONFIG}" "${f}" "qos.${dir}.data.${key}" bogus
+      repo_qos "${port}" "${key}" >/dev/null || { echo "repo file lacks qos.${port}.${key}"; return 1; }
+      f="${BATS_TEST_TMPDIR}/bad_${port}_${key}.param.yaml"
+      param_edit "${REPO_CONFIG}" "${f}" "qos.${port}.${key}" bogus
       schema_check "${f}"
-      [ "${status}" -eq 1 ] || { echo "accepted qos.${dir}.data.${key}: bogus"; return 1; }
+      [ "${status}" -eq 1 ] || { echo "accepted qos.${port}.${key}: bogus"; return 1; }
       grep -q "${key}" <<<"${output}" || { echo "does not name ${key}"; return 1; }
     done
   done
 }
 
 @test "schema rejects depth 0, a negative depth and a non-integer depth" {
-  local dir v f n=0
-  for dir in input output; do
+  local port v f n=0
+  for port in "${PORTS[@]}"; do
+    repo_qos "${port}" depth >/dev/null || { echo "repo file lacks qos.${port}.depth"; return 1; }
     for v in 0 -1 2.5 '"ten"'; do
       n=$((n + 1))
       f="${BATS_TEST_TMPDIR}/depth_${n}.param.yaml"
-      param_edit "${REPO_CONFIG}" "${f}" "qos.${dir}.data.depth" "${v}"
+      param_edit "${REPO_CONFIG}" "${f}" "qos.${port}.depth" "${v}"
       schema_check "${f}"
-      [ "${status}" -eq 1 ] || { echo "accepted qos.${dir}.data.depth: ${v}"; return 1; }
+      [ "${status}" -eq 1 ] || { echo "accepted qos.${port}.depth: ${v}"; return 1; }
       grep -q depth <<<"${output}" || { echo "does not name depth"; return 1; }
     done
   done
 }
 
 @test "schema accepts the other value of each two-valued policy" {
-  local dir key v f
-  for dir in input output; do
+  local port key v f
+  for port in "${PORTS[@]}"; do
     for key in reliability durability; do
-      v="$(param_get "${REPO_CONFIG}" "qos.${dir}.data.${key}")"
-      f="${BATS_TEST_TMPDIR}/alt_${dir}_${key}.param.yaml"
-      param_edit "${REPO_CONFIG}" "${f}" "qos.${dir}.data.${key}" "$(flip "${v}")"
+      v="$(repo_qos "${port}" "${key}")"
+      f="${BATS_TEST_TMPDIR}/alt_${port}_${key}.param.yaml"
+      param_edit "${REPO_CONFIG}" "${f}" "qos.${port}.${key}" "$(flip "${v}")"
       schema_check "${f}"
-      [ "${status}" -eq 0 ] || { echo "rejected qos.${dir}.data.${key}: $(flip "${v}")"; return 1; }
+      [ "${status}" -eq 0 ] || { echo "rejected qos.${port}.${key}: $(flip "${v}")"; return 1; }
     done
   done
 }
 
 # --- QoS: running node ----------------------------------------------------------
 
-@test "publisher and subscription QoS match the repo param file (topic info -v)" {
+@test "every endpoint's QoS matches the repo param file (topic info -v)" {
   start_run --params-file "$(repo_params)"
-  expect_qos "${OUT_TOPIC}" PUBLISHER \
-    "$(param_get "${REPO_CONFIG}" qos.output.data.reliability)" \
-    "$(param_get "${REPO_CONFIG}" qos.output.data.durability)"
-  expect_qos "${IN_TOPIC}" SUBSCRIPTION \
-    "$(param_get "${REPO_CONFIG}" qos.input.data.reliability)" \
-    "$(param_get "${REPO_CONFIG}" qos.input.data.durability)"
+  local port
+  for port in "${PORTS[@]}"; do
+    expect_qos "${port}" "$(repo_qos "${port}" reliability)" "$(repo_qos "${port}" durability)" ||
+      return 1
+  done
 }
 
-@test "-p qos.output.data.reliability/durability changes the publisher QoS" {
+@test "-p qos.output.frame.reliability/durability changes the publisher QoS" {
   local rel dur
-  rel="$(flip "$(param_get "${REPO_CONFIG}" qos.output.data.reliability)")"
-  dur="$(flip "$(param_get "${REPO_CONFIG}" qos.output.data.durability)")"
+  rel="$(flip "$(repo_qos output.frame reliability)")"
+  dur="$(flip "$(repo_qos output.frame durability)")"
   start_run --params-file "$(repo_params)" \
-    -p "qos.output.data.reliability:=${rel}" -p "qos.output.data.durability:=${dur}"
-  expect_qos "${OUT_TOPIC}" PUBLISHER "${rel}" "${dur}"
+    -p "qos.output.frame.reliability:=${rel}" -p "qos.output.frame.durability:=${dur}"
+  expect_qos output.frame "${rel}" "${dur}"
 }
 
-@test "-p qos.output.data.reliability:=best_effort makes the publisher BEST_EFFORT" {
-  start_run --params-file "$(repo_params)" -p qos.output.data.reliability:=best_effort
-  expect_qos "${OUT_TOPIC}" PUBLISHER best_effort \
-    "$(param_get "${REPO_CONFIG}" qos.output.data.durability)"
+@test "-p qos.output.frame.reliability:=best_effort makes the publisher BEST_EFFORT" {
+  start_run --params-file "$(repo_params)" -p qos.output.frame.reliability:=best_effort
+  expect_qos output.frame best_effort "$(repo_qos output.frame durability)"
 }
 
-@test "-p qos.input.data.reliability/durability changes the subscription QoS" {
-  local rel dur
-  rel="$(flip "$(param_get "${REPO_CONFIG}" qos.input.data.reliability)")"
-  dur="$(flip "$(param_get "${REPO_CONFIG}" qos.input.data.durability)")"
-  start_run --params-file "$(repo_params)" \
-    -p "qos.input.data.reliability:=${rel}" -p "qos.input.data.durability:=${dur}"
-  expect_qos "${IN_TOPIC}" SUBSCRIPTION "${rel}" "${dur}"
+@test "-p qos.input.<port>.reliability/durability changes only that subscription's QoS" {
+  local port other rel dur args=()
+  for port in input.color input.depth input.camera_info; do
+    rel="$(flip "$(repo_qos "${port}" reliability)")"
+    dur="$(flip "$(repo_qos "${port}" durability)")"
+    start_run --params-file "$(repo_params)" \
+      -p "qos.${port}.reliability:=${rel}" -p "qos.${port}.durability:=${dur}"
+    expect_qos "${port}" "${rel}" "${dur}" || return 1
+    for other in input.color input.depth input.camera_info; do
+      [ "${other}" = "${port}" ] && continue
+      expect_qos "${other}" "$(repo_qos "${other}" reliability)" "$(repo_qos "${other}" durability)" ||
+        { echo "changing ${port} changed ${other}"; return 1; }
+    done
+    node_teardown
+    NODE_PID=""
+  done
 }
 
-@test "a param file without a qos.<dir>.data.* key: node fails naming it" {
+@test "a param file without a qos.<dir>.<port>.* key: node fails naming it" {
   require_build
-  local params dir key f
+  local params port key f
   params="$(repo_params)"
-  for dir in input output; do
+  for port in "${PORTS[@]}"; do
     for key in "${QOS_KEYS[@]}"; do
-      f="${BATS_TEST_TMPDIR}/no_${dir}_${key}.param.yaml"
-      param_edit "${params}" "${f}" "qos.${dir}.data.${key}"
-      run timeout --signal=INT --kill-after=5 30 ros2 run frame_source_ros frame_source \
-        --ros-args -r __ns:=/t --params-file "${f}"
-      echo "without qos.${dir}.data.${key}: exit=${status}"
-      echo "${output}"
-      [ "${status}" -ne 0 ] || return 1
-      [ "${status}" -ne 124 ] && [ "${status}" -ne 137 ] || { echo "node did not exit by itself (timeout: exit ${status})"; return 1; }
-      grep -qF "qos.${dir}.data.${key}" <<<"${output}" || return 1
+      f="${BATS_TEST_TMPDIR}/no_${port}_${key}.param.yaml"
+      param_edit "${params}" "${f}" "qos.${port}.${key}"
+      start_fails --params-file "${f}"
+      echo "(without qos.${port}.${key})"
+      exited_by_itself || return 1
+      grep -qF "qos.${port}.${key}" <<<"${output}" || return 1
     done
   done
 }
 
 @test "an invalid QoS value at start: node fails naming the parameter" {
   require_build
-  run timeout --signal=INT --kill-after=5 30 ros2 run frame_source_ros frame_source --ros-args -r __ns:=/t \
-    --params-file "$(repo_params)" -p qos.output.data.reliability:=bogus
-  echo "exit=${status}"
-  echo "${output}"
-  [ "${status}" -ne 0 ]
-  [ "${status}" -ne 124 ] && [ "${status}" -ne 137 ] || { echo "node did not exit by itself (timeout: exit ${status})"; false; }
-  grep -qF 'qos.output.data.reliability' <<<"${output}"
+  start_fails --params-file "$(repo_params)" -p qos.output.frame.reliability:=bogus
+  exited_by_itself
+  grep -qF 'qos.output.frame.reliability' <<<"${output}"
 }
 
 # --- install: only top-level config/*.param.yaml -------------------------------

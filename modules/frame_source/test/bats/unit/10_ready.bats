@@ -109,21 +109,11 @@ wait_gone() {
   return 1
 }
 
-# A param file without processing.prefix (initialisation fails when the
-# node declares it). A parent map left empty is removed too: rcl's YAML
-# parser rejects an empty map, which would fail argument parsing before
-# the node is created.
+# A param file without tolerance_ns (initialisation fails when the node
+# reads it).
 partial_params() {
   local out="${BATS_TEST_TMPDIR}/partial.param.yaml"
-  python3 -c '
-import sys, yaml
-d = yaml.safe_load(open(sys.argv[1]))
-params = d["/**"]["ros__parameters"]
-del params["processing"]["prefix"]
-if not params["processing"]:
-    del params["processing"]
-yaml.safe_dump(d, open(sys.argv[2], "w"))
-' "$(repo_params)" "${out}"
+  param_edit "$(repo_params)" "${out}" tolerance_ns
   echo "${out}"
 }
 
@@ -173,7 +163,7 @@ yaml.safe_dump(d, open(sys.argv[2], "w"))
   wait_gone "${NODE_PID}" || { dump_node_log; false; }
   dump_node_log
   # The node got as far as declaring parameters (not an argument parse error).
-  grep -qF 'processing.prefix' "${NODE_LOG}" || { echo "log does not name processing.prefix"; false; }
+  grep -qF 'tolerance_ns' "${NODE_LOG}" || { echo "log does not name tolerance_ns"; false; }
   [ ! -e "${READY_FILE}" ] || { echo "stale ready file still there: $(cat "${READY_FILE}")"; false; }
   require_ready_bin
   ready_check /t/frame_source

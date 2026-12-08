@@ -1,12 +1,18 @@
 #!/usr/bin/env bats
-# Issue #1, second slice, step 1: the template's example node, end to end.
+# vision_preprocess#1 (R3): the node frame_source, end to end (structure
+# from the ros_node-rs template).
 #
-# Structure under test (set by the repo lead):
+# Structure under test (ros_layer_plan.md, set by the repo lead):
 #   - node `frame_source`: the bin target of the ros crate (ros/src/main.rs,
-#     Cargo package frame_source_ros). It subscribes ~/input/data and publishes
-#     ~/output/data (std_msgs/String); the processing is the template example
-#     (frame_source_ros::example::Prefixer): output = processing.prefix + input. processing.prefix is a mandatory
-#     parameter with no default in code.
+#     Cargo package frame_source_ros). It subscribes ~/input/color and
+#     ~/input/depth (sensor_msgs/msg/Image) and ~/input/camera_info
+#     (sensor_msgs/msg/CameraInfo), and publishes ~/output/frame
+#     (vision_interfaces/msg/Frame). Frames go out on a scheduler command
+#     (ONCE / CONTINUOUS), which needs the integration package
+#     (pipeline_scheduler#2); until then only the endpoints are checked here
+#     and the frame logic in ros/tests/hooks.rs.
+#   - tolerance_ns and buffer_size are mandatory parameters (no default in
+#     code); a missing or invalid one stops the node at start, naming it.
 #   - ROS package frame_source_ros: ros/package.xml, built with colcon
 #     (colcon-ros-cargo), runnable as `ros2 run frame_source_ros frame_source`.
 #   - config/frame_source.param.yaml, schema/frame_source.schema.json and
@@ -79,32 +85,24 @@ sys.exit("no package frame_source_ros")
 
 # --- running node ------------------------------------------------------------
 
-@test "ros2 launch (namespace /t): /t/frame_source subscribes input/data, publishes output/data" {
+@test "ros2 launch (namespace /t): /t/frame_source subscribes color, depth, camera_info and publishes frame" {
   start_launch
   wait_for_endpoints
   echo "subscribers: ${SUBS}"
   echo "publishers:  ${PUBS}"
-  [ "${SUBS}" = "${IN_TOPIC}" ]
+  [ "${SUBS}" = "${IN_TOPICS}" ]
   [ "${PUBS}" = "${OUT_TOPIC}" ]
 }
 
-@test "ros2 launch: output is the input with the repo param file's prefix" {
-  local prefix
-  prefix="$(prefix_in "${RS_SRC}/config/frame_source.param.yaml")"
-  [ -n "${prefix}" ] || { echo "repo param file has an empty processing.prefix"; false; }
+@test "endpoint message types: Image, Image, CameraInfo in; vision_interfaces Frame out (topic info -v)" {
   start_launch
-  roundtrip hello
-  echo "prefix=[${prefix}] received=[${RECEIVED}]"
-  [ "${RECEIVED}" = "${prefix}hello" ]
-}
-
-@test "ros2 run with -p processing.prefix:=X overrides the param file" {
-  local params
-  params="$(repo_params)"
-  start_run --params-file "${params}" -p processing.prefix:=X
-  roundtrip hello
-  echo "received=[${RECEIVED}]"
-  [ "${RECEIVED}" = "Xhello" ]
+  local port got want
+  for port in "${PORTS[@]}"; do
+    got="$(endpoint_info "${PORT_TOPIC[${port}]}" "$(port_kind "${port}")")" || return 1
+    want="${PORT_TYPE[${port}]}"
+    echo "${port}: ${got} (want type ${want})"
+    [ "${got%% *}" = "${want}" ] || return 1
+  done
 }
 
 @test "ros2 run without a param file: exits non-zero and logs a missing parameter" {
@@ -123,34 +121,72 @@ def walk(d, pre):
 for n in walk(yaml.safe_load(open(sys.argv[1]))["/**"]["ros__parameters"], ""):
     print(n)
 ' "${params}")"
-  run timeout --signal=INT --kill-after=5 30 ros2 run frame_source_ros frame_source --ros-args -r __ns:=/t
-  echo "exit=${status}"
-  echo "${output}"
-  [ "${status}" -ne 0 ]
-  [ "${status}" -ne 124 ] && [ "${status}" -ne 137 ] || { echo "node did not exit by itself (timeout: exit ${status})"; false; }
+  start_fails
+  exited_by_itself
   grep -qFf <(printf '%s\n' "${names}") <<<"${output}" ||
     { echo "log names none of: ${names}"; false; }
 }
 
-@test "ros2 run with a param file lacking processing.prefix: fails naming it" {
+# --- tolerance_ns / buffer_size at start ---------------------------------------
+
+@test "a param file without tolerance_ns: node fails naming it" {
   require_build
-  local params partial="${BATS_TEST_TMPDIR}/partial.param.yaml"
-  params="$(repo_params)"
-  python3 -c '
-import sys, yaml
-d = yaml.safe_load(open(sys.argv[1]))
-del d["/**"]["ros__parameters"]["processing"]["prefix"]
-if not d["/**"]["ros__parameters"]["processing"]:
-    del d["/**"]["ros__parameters"]["processing"]
-yaml.safe_dump(d, open(sys.argv[2], "w"))
-' "${params}" "${partial}"
-  run timeout --signal=INT --kill-after=5 30 ros2 run frame_source_ros frame_source \
-    --ros-args -r __ns:=/t --params-file "${partial}"
-  echo "exit=${status}"
+  local f="${BATS_TEST_TMPDIR}/partial.param.yaml"
+  param_edit "$(repo_params)" "${f}" tolerance_ns
+  start_fails --params-file "${f}"
+  exited_by_itself
+  grep -qF tolerance_ns <<<"${output}"
+}
+
+@test "a param file without buffer_size: node fails naming it" {
+  require_build
+  local f="${BATS_TEST_TMPDIR}/partial.param.yaml"
+  param_edit "$(repo_params)" "${f}" buffer_size
+  start_fails --params-file "${f}"
+  exited_by_itself
+  grep -qF buffer_size <<<"${output}"
+}
+
+@test "a negative tolerance_ns at start: node fails naming it" {
+  require_build
+  start_fails --params-file "$(repo_params)" -p tolerance_ns:=-1
+  exited_by_itself
+  grep -qF tolerance_ns <<<"${output}"
+}
+
+@test "buffer_size 0 or negative at start: node fails naming it" {
+  require_build
+  local v
+  for v in 0 -1; do
+    start_fails --params-file "$(repo_params)" -p "buffer_size:=${v}"
+    exited_by_itself || { echo "buffer_size ${v}"; return 1; }
+    grep -qF buffer_size <<<"${output}" || { echo "buffer_size ${v}: not named"; return 1; }
+  done
+}
+
+@test "a non-integer tolerance_ns at start: node fails naming it" {
+  require_build
+  start_fails --params-file "$(repo_params)" -p tolerance_ns:=ten
+  exited_by_itself
+  grep -qF tolerance_ns <<<"${output}"
+}
+
+@test "tolerance_ns 0 and buffer_size 1 are accepted: node comes up" {
+  start_run --params-file "$(repo_params)" -p tolerance_ns:=0 -p buffer_size:=1
+  wait_for_endpoints
+}
+
+# --- template example removed ----------------------------------------------------
+
+@test "the node has no template example parameter processing.prefix" {
+  start_run --params-file "$(repo_params)"
+  wait_for_endpoints
+  run timeout --kill-after=5 20 ros2 param list --no-daemon "${NODE}"
   echo "${output}"
-  [ "${status}" -ne 0 ]
-  [ "${status}" -ne 124 ] && [ "${status}" -ne 137 ] || { echo "node did not exit by itself (timeout: exit ${status})"; false; }
-  grep -qF 'processing.prefix' <<<"${output}"
+  [ "${status}" -eq 0 ]
+  grep -q tolerance_ns <<<"${output}" || { echo "param list shows no tolerance_ns"; false; }
+  if grep -q processing <<<"${output}"; then echo "has processing.*"; false; fi
+  if grep -qE '\.data$' <<<"${output}"; then echo "has a data port parameter"; false; fi
 }
 
 # --- repo param file vs schema (gate) -----------------------------------------
@@ -169,20 +205,4 @@ yaml.safe_dump(d, open(sys.argv[2], "w"))
   echo "exit=${status}"
   echo "${output}"
   [ "${status}" -eq 0 ]
-}
-
-@test "the schema requires processing.prefix" {
-  [ -f "${RS_SRC}/config/frame_source.param.yaml" ] || { echo "missing config/frame_source.param.yaml"; false; }
-  local partial="${BATS_TEST_TMPDIR}/partial.param.yaml"
-  python3 -c '
-import sys, yaml
-d = yaml.safe_load(open(sys.argv[1]))
-del d["/**"]["ros__parameters"]["processing"]["prefix"]
-yaml.safe_dump(d, open(sys.argv[2], "w"))
-' "${RS_SRC}/config/frame_source.param.yaml" "${partial}"
-  run "${RS_SRC}/script/lint/param_schema.sh" "${partial}" "${RS_SRC}/schema/frame_source.schema.json"
-  echo "exit=${status}"
-  echo "${output}"
-  [ "${status}" -eq 1 ]
-  grep -q 'prefix' <<<"${output}"
 }
