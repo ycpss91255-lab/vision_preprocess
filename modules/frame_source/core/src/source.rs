@@ -11,8 +11,9 @@ pub struct FrameSource<C, D, I> {
     color: VecDeque<Stamped<C>>,
     depth: VecDeque<Stamped<D>>,
     camera_info: VecDeque<Stamped<I>>,
-    /// `Some` while in CONTINUOUS mode.
-    id_gen: Option<Box<dyn FnMut() -> String + Send>>,
+    /// Request id of the StepCommand that started CONTINUOUS mode; `Some`
+    /// while in CONTINUOUS mode.
+    continuous_id: Option<String>,
     /// Color stamp of the last set published in CONTINUOUS mode; kept across
     /// `stop` so a restart does not republish an already-published set.
     last_published_ns: Option<StampNs>,
@@ -30,7 +31,7 @@ impl<C: Clone, D: Clone, I: Clone> FrameSource<C, D, I> {
             color: VecDeque::with_capacity(cap),
             depth: VecDeque::with_capacity(cap),
             camera_info: VecDeque::with_capacity(cap),
-            id_gen: None,
+            continuous_id: None,
             last_published_ns: None,
         })
     }
@@ -60,14 +61,15 @@ impl<C: Clone, D: Clone, I: Clone> FrameSource<C, D, I> {
         Ok(self.latest_match()?.to_frame(request_id.to_string()))
     }
 
-    /// Enters CONTINUOUS mode; `id_gen` supplies each published frame's id.
-    pub fn start_continuous(&mut self, id_gen: Box<dyn FnMut() -> String + Send>) {
-        self.id_gen = Some(id_gen);
+    /// Enters CONTINUOUS mode; every published frame carries `request_id`.
+    /// Calling it again switches later frames to the new id.
+    pub fn start_continuous(&mut self, request_id: &str) {
+        self.continuous_id = Some(request_id.to_string());
     }
 
     /// Leaves CONTINUOUS mode; pushes return `None` again.
     pub fn stop(&mut self) {
-        self.id_gen = None;
+        self.continuous_id = None;
     }
 
     fn latest_match(&self) -> Result<Match<'_, C, D, I>, Failure> {
@@ -80,9 +82,9 @@ impl<C: Clone, D: Clone, I: Clone> FrameSource<C, D, I> {
     }
 
     /// In CONTINUOUS mode, publishes the latest match if its color is newer
-    /// than the last published one. The id generator is called only then.
+    /// than the last published one, stamped with the CONTINUOUS request id.
     fn publish_if_new(&mut self) -> Option<Frame<C, D, I>> {
-        let id_gen = self.id_gen.as_mut()?;
+        let request_id = self.continuous_id.as_ref()?;
         let latest = find_match(
             &self.color,
             &self.depth,
@@ -97,7 +99,7 @@ impl<C: Clone, D: Clone, I: Clone> FrameSource<C, D, I> {
             return None;
         }
         self.last_published_ns = Some(latest.stamp_ns());
-        Some(latest.to_frame(id_gen()))
+        Some(latest.to_frame(request_id.clone()))
     }
 }
 

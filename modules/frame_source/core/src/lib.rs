@@ -5,8 +5,8 @@
 //! - ONCE: [`FrameSource::once`] returns the latest matched set stamped with
 //!   the caller's request id, or a [`Failure`] explaining why there is none.
 //! - CONTINUOUS: after [`FrameSource::start_continuous`], each `push_*` that
-//!   yields a new matched set returns it stamped with a generated id, until
-//!   [`FrameSource::stop`].
+//!   yields a new matched set returns it stamped with the request id given to
+//!   `start_continuous`, until [`FrameSource::stop`].
 
 mod matching;
 mod source;
