@@ -1,0 +1,13 @@
+image := "frame_source-dev"
+run := "docker run --rm -u $(id -u):$(id -g) -v " + justfile_directory() + ":/work -w /work -e CARGO_HOME=/work/.cargo-home " + image
+
+# Build the dev image (Dockerfile only, no build context).
+build-image:
+    docker build -t {{image}} - < {{justfile_directory()}}/Dockerfile
+
+test: build-image
+    {{run}} cargo test
+
+lint: build-image
+    {{run}} cargo fmt --check
+    {{run}} cargo clippy --all-targets -- -D warnings
