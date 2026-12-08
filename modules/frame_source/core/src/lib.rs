@@ -83,6 +83,7 @@ pub struct FrameSource<C, D, I> {
     depth: VecDeque<Stamped<D>>,
     camera_info: VecDeque<Stamped<I>>,
     id_gen: Option<Box<dyn FnMut() -> String>>,
+    last_published_ns: Option<StampNs>,
 }
 
 fn push_bounded<T>(buf: &mut VecDeque<Stamped<T>>, msg: Stamped<T>, cap: usize) {
@@ -109,22 +110,23 @@ impl<C: Clone, D: Clone, I: Clone> FrameSource<C, D, I> {
             depth: VecDeque::new(),
             camera_info: VecDeque::new(),
             id_gen: None,
+            last_published_ns: None,
         })
     }
 
     pub fn push_color(&mut self, msg: Stamped<C>) -> Option<Frame<C, D, I>> {
         push_bounded(&mut self.color, msg, self.config.buffer_size);
-        None
+        self.try_publish()
     }
 
     pub fn push_depth(&mut self, msg: Stamped<D>) -> Option<Frame<C, D, I>> {
         push_bounded(&mut self.depth, msg, self.config.buffer_size);
-        None
+        self.try_publish()
     }
 
     pub fn push_camera_info(&mut self, msg: Stamped<I>) -> Option<Frame<C, D, I>> {
         push_bounded(&mut self.camera_info, msg, self.config.buffer_size);
-        None
+        self.try_publish()
     }
 
     pub fn once(&mut self, request_id: &str) -> Result<Frame<C, D, I>, Failure> {
@@ -167,6 +169,19 @@ impl<C: Clone, D: Clone, I: Clone> FrameSource<C, D, I> {
             best_spread_ns: best_spread,
             tolerance_ns: self.config.tolerance_ns,
         })
+    }
+
+    /// In CONTINUOUS mode, publish the current match if its color is newer
+    /// than the last published one.
+    fn try_publish(&mut self) -> Option<Frame<C, D, I>> {
+        self.id_gen.as_ref()?;
+        let mut frame = self.once("").ok()?;
+        if self.last_published_ns.is_some_and(|last| frame.stamp_ns <= last) {
+            return None;
+        }
+        self.last_published_ns = Some(frame.stamp_ns);
+        frame.request_id = (self.id_gen.as_mut()?)();
+        Some(frame)
     }
 
     pub fn start_continuous(&mut self, id_gen: Box<dyn FnMut() -> String>) {
