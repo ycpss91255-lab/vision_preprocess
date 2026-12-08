@@ -8,23 +8,33 @@
     buffer_size: 10
     topics:
       input:
-        data: ~/input/data
+        color: ~/input/color
+        depth: ~/input/depth
+        camera_info: ~/input/camera_info
       output:
-        data: ~/output/data
-    # Between processing stages: reliable, volatile, keep last.
+        frame: ~/output/frame
     qos:
+      # Straight from the camera driver: sensor data QoS (REP 2003).
       input:
-        data:
-          reliability: reliable
+        color:
+          reliability: best_effort
           durability: volatile
           history: keep_last
-          depth: 10
+          depth: 5
+        depth:
+          reliability: best_effort
+          durability: volatile
+          history: keep_last
+          depth: 5
+        camera_info:
+          reliability: best_effort
+          durability: volatile
+          history: keep_last
+          depth: 5
+      # Between processing stages: reliable, volatile, keep last.
       output:
-        data:
+        frame:
           reliability: reliable
           durability: volatile
           history: keep_last
           depth: 10
-    processing:
-      # Put in front of every input message.
-      prefix: "processed: "

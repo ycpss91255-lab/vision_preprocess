@@ -4,7 +4,7 @@
 pub use frame_source_core;
 pub use rclrs;
 
-pub mod example;
+pub mod hooks;
 pub mod logging;
 pub mod params;
 pub mod qos;

@@ -7,7 +7,9 @@
   <maintainer email="noreply@example.com">vision_preprocess</maintainer>
   <license>Apache-2.0</license>
 
+  <depend>sensor_msgs</depend>
   <depend>std_msgs</depend>
+  <depend>vision_interfaces</depend>
 
   <exec_depend>ros2launch</exec_depend>
 

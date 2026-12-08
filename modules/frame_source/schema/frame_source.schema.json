@@ -3,20 +3,46 @@
   "title": "Parameters for frame_source",
   "type": "object",
   "definitions": {
-    "topic": { "type": "string", "minLength": 1 },
+    "topic": {
+      "type": "string",
+      "minLength": 1
+    },
     "qos": {
       "type": "object",
       "properties": {
-        "reliability": { "type": "string", "enum": ["reliable", "best_effort"] },
-        "durability": { "type": "string", "enum": ["volatile", "transient_local"] },
-        "history": { "type": "string", "enum": ["keep_last", "keep_all"] },
+        "reliability": {
+          "type": "string",
+          "enum": [
+            "reliable",
+            "best_effort"
+          ]
+        },
+        "durability": {
+          "type": "string",
+          "enum": [
+            "volatile",
+            "transient_local"
+          ]
+        },
+        "history": {
+          "type": "string",
+          "enum": [
+            "keep_last",
+            "keep_all"
+          ]
+        },
         "depth": {
           "type": "integer",
           "minimum": 1,
           "description": "Queue depth; used with history keep_last."
         }
       },
-      "required": ["reliability", "durability", "history", "depth"],
+      "required": [
+        "reliability",
+        "durability",
+        "history",
+        "depth"
+      ],
       "additionalProperties": false
     },
     "frame_source": {
@@ -37,18 +63,41 @@
           "properties": {
             "input": {
               "type": "object",
-              "properties": { "data": { "$ref": "#/definitions/topic" } },
-              "required": ["data"],
+              "properties": {
+                "color": {
+                  "$ref": "#/definitions/topic"
+                },
+                "depth": {
+                  "$ref": "#/definitions/topic"
+                },
+                "camera_info": {
+                  "$ref": "#/definitions/topic"
+                }
+              },
+              "required": [
+                "color",
+                "depth",
+                "camera_info"
+              ],
               "additionalProperties": false
             },
             "output": {
               "type": "object",
-              "properties": { "data": { "$ref": "#/definitions/topic" } },
-              "required": ["data"],
+              "properties": {
+                "frame": {
+                  "$ref": "#/definitions/topic"
+                }
+              },
+              "required": [
+                "frame"
+              ],
               "additionalProperties": false
             }
           },
-          "required": ["input", "output"],
+          "required": [
+            "input",
+            "output"
+          ],
           "additionalProperties": false
         },
         "qos": {
@@ -56,33 +105,50 @@
           "properties": {
             "input": {
               "type": "object",
-              "properties": { "data": { "$ref": "#/definitions/qos" } },
-              "required": ["data"],
+              "properties": {
+                "color": {
+                  "$ref": "#/definitions/qos"
+                },
+                "depth": {
+                  "$ref": "#/definitions/qos"
+                },
+                "camera_info": {
+                  "$ref": "#/definitions/qos"
+                }
+              },
+              "required": [
+                "color",
+                "depth",
+                "camera_info"
+              ],
               "additionalProperties": false
             },
             "output": {
               "type": "object",
-              "properties": { "data": { "$ref": "#/definitions/qos" } },
-              "required": ["data"],
+              "properties": {
+                "frame": {
+                  "$ref": "#/definitions/qos"
+                }
+              },
+              "required": [
+                "frame"
+              ],
               "additionalProperties": false
             }
           },
-          "required": ["input", "output"],
-          "additionalProperties": false
-        },
-        "processing": {
-          "type": "object",
-          "properties": {
-            "prefix": {
-              "type": "string",
-              "description": "Put in front of every message from input/data before it is published on output/data."
-            }
-          },
-          "required": ["prefix"],
+          "required": [
+            "input",
+            "output"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["tolerance_ns", "buffer_size", "topics", "qos", "processing"],
+      "required": [
+        "tolerance_ns",
+        "buffer_size",
+        "topics",
+        "qos"
+      ],
       "additionalProperties": false
     }
   },
@@ -90,12 +156,18 @@
     "/**": {
       "type": "object",
       "properties": {
-        "ros__parameters": { "$ref": "#/definitions/frame_source" }
+        "ros__parameters": {
+          "$ref": "#/definitions/frame_source"
+        }
       },
-      "required": ["ros__parameters"],
+      "required": [
+        "ros__parameters"
+      ],
       "additionalProperties": false
     }
   },
-  "required": ["/**"],
+  "required": [
+    "/**"
+  ],
   "additionalProperties": false
 }

@@ -43,7 +43,7 @@ pub struct QosError {
 }
 
 impl QosError {
-    /// Full parameter name, e.g. `qos.output.data.reliability`.
+    /// Full parameter name, e.g. `qos.output.frame.reliability`.
     pub fn param(&self) -> &str {
         &self.param
     }

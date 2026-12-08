@@ -14,7 +14,7 @@ frame_source_core.workspace = true
 rclrs.workspace = true
 ros-env.workspace = true
 
-# The example node (ROS executable `ros2 run frame_source_ros frame_source`).
+# The node (ROS executable `ros2 run frame_source_ros frame_source`).
 [[bin]]
 name = "frame_source"
 path = "src/main.rs"

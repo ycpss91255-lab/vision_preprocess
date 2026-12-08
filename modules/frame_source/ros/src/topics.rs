@@ -23,7 +23,7 @@ pub struct Topic {
 }
 
 impl Topic {
-    /// The parameter value, e.g. `~/input/data`, to pass to rcl unchanged.
+    /// The parameter value, e.g. `~/input/color`, to pass to rcl unchanged.
     pub fn as_str(&self) -> &str {
         &self.name
     }
