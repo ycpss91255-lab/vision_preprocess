@@ -29,9 +29,13 @@ fn hooks(tolerance_ns: u64) -> Hooks {
     .expect("valid config")
 }
 
+fn time(sec: i32, nanosec: u32) -> Time {
+    Time { sec, nanosec }
+}
+
 fn header(sec: i32, nanosec: u32, frame_id: &str) -> Header {
     Header {
-        stamp: Time { sec, nanosec },
+        stamp: time(sec, nanosec),
         frame_id: frame_id.to_string(),
     }
 }
@@ -92,13 +96,7 @@ fn on_once_returns_a_frame_with_request_id_color_stamp_and_frame_id() {
     feed(&mut h, color(5, 100), depth(5, 100), info(5, 100));
     let frame = h.on_once("r1").expect("a matched set");
     assert_eq!(frame.header.request_id, "r1");
-    assert_eq!(
-        frame.header.stamp,
-        Time {
-            sec: 5,
-            nanosec: 100
-        }
-    );
+    assert_eq!(frame.header.stamp, time(5, 100));
     assert_eq!(frame.header.frame_id, "color_optical");
 }
 
@@ -117,13 +115,7 @@ fn on_once_stamp_is_the_color_stamp_when_the_others_differ_within_tolerance() {
     let mut h = hooks(1_000);
     feed(&mut h, color(5, 500), depth(5, 100), info(5, 900));
     let frame = h.on_once("r1").expect("spread 800 ns <= 1000 ns");
-    assert_eq!(
-        frame.header.stamp,
-        Time {
-            sec: 5,
-            nanosec: 500
-        }
-    );
+    assert_eq!(frame.header.stamp, time(5, 500));
     assert_eq!(frame.depth, depth(5, 100));
     assert_eq!(frame.camera_info, info(5, 900));
 }
@@ -134,7 +126,7 @@ fn stamps_compare_across_the_second_boundary_in_nanoseconds() {
     let mut h = hooks(20);
     feed(&mut h, color(5, 5), depth(4, 999_999_990), info(5, 0));
     let frame = h.on_once("r1").expect("spread 15 ns <= 20 ns");
-    assert_eq!(frame.header.stamp, Time { sec: 5, nanosec: 5 });
+    assert_eq!(frame.header.stamp, time(5, 5));
 }
 
 #[test]
@@ -192,7 +184,7 @@ fn after_continuous_start_a_completed_set_gives_a_frame_with_that_request_id() {
     h.on_continuous_start("c1");
     let frame = feed(&mut h, color(5, 0), depth(5, 0), info(5, 0)).expect("new set");
     assert_eq!(frame.header.request_id, "c1");
-    assert_eq!(frame.header.stamp, Time { sec: 5, nanosec: 0 });
+    assert_eq!(frame.header.stamp, time(5, 0));
     assert_eq!(frame.header.frame_id, "color_optical");
     assert_eq!(frame.color, color(5, 0));
     assert_eq!(frame.depth, depth(5, 0));
@@ -205,7 +197,7 @@ fn continuous_publishes_each_new_set_once() {
     h.on_continuous_start("c1");
     assert!(feed(&mut h, color(5, 0), depth(5, 0), info(5, 0)).is_some());
     let frame = feed(&mut h, color(6, 0), depth(6, 0), info(6, 0)).expect("newer set");
-    assert_eq!(frame.header.stamp, Time { sec: 6, nanosec: 0 });
+    assert_eq!(frame.header.stamp, time(6, 0));
     // Only an older camera_info arrives: no new color, nothing to publish.
     assert!(h.on_camera_info(info(6, 0)).is_none());
 }

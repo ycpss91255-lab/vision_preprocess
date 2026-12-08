@@ -33,6 +33,8 @@ declare -gA PORT_TOPIC=(
   [input.camera_info]="${INFO_TOPIC}"
   [output.frame]="${OUT_TOPIC}"
 )
+# `ros2 run` of the node in namespace /t; callers append ROS args.
+RUN_NODE=(ros2 run frame_source_ros frame_source --ros-args -r __ns:=/t)
 NODE_WS="${RS_WS}/node_ws"
 NODE_SRC="${RS_WS}/node_src"
 
@@ -153,7 +155,7 @@ XML
 # start_run <ros args...>: `ros2 run frame_source_ros frame_source` in namespace /t.
 start_run() {
   require_build || return 1
-  start_node ros2 run frame_source_ros frame_source --ros-args -r __ns:=/t "$@"
+  start_node "${RUN_NODE[@]}" "$@"
 }
 
 # Topics listed under "<section>:" of `ros2 node info`, minus the ones
@@ -171,17 +173,21 @@ dump_node_log() {
   cat "${NODE_LOG}"
 }
 
+# node_exited_early: true (after printing why, with the node log) when the
+# started node is no longer running.
+node_exited_early() {
+  kill -0 "${NODE_PID}" 2>/dev/null && return 1
+  echo "node exited early"
+  dump_node_log
+}
+
 # wait_for_endpoints: poll `ros2 node info /t/frame_source` until it shows
 # all its subscribers (3) and a publisher of its own (~30 s). Sets SUBS / PUBS.
 wait_for_endpoints() {
   local info=""
   SUBS="" PUBS=""
   for _ in $(seq 1 15); do
-    if ! kill -0 "${NODE_PID}" 2>/dev/null; then
-      echo "node exited early"
-      dump_node_log
-      return 1
-    fi
+    node_exited_early && return 1
     info="$(ros2 node info --no-daemon --spin-time 1 "${NODE}" 2>/dev/null)" || true
     SUBS="$(node_topics Subscribers "${info}")"
     PUBS="$(node_topics Publishers "${info}")"
@@ -201,11 +207,7 @@ wait_for_endpoints() {
 endpoint_info() {
   local topic="$1" kind="$2" info="" got=""
   for _ in $(seq 1 15); do
-    if ! kill -0 "${NODE_PID}" 2>/dev/null; then
-      echo "node exited early" >&2
-      cat "${NODE_LOG}" >&2
-      return 1
-    fi
+    node_exited_early >&2 && return 1
     info="$(ros2 topic info -v --no-daemon "${topic}" 2>/dev/null)" || true
     got="$(awk -v kind="${kind}" '
       function flush() {
@@ -279,8 +281,7 @@ print(v)
 # start_fails <ros args...>: `ros2 run` the node in /t (bats `run`, 30 s
 # timeout); the caller checks status and output.
 start_fails() {
-  run timeout --signal=INT --kill-after=5 30 ros2 run frame_source_ros frame_source \
-    --ros-args -r __ns:=/t "$@"
+  run timeout --signal=INT --kill-after=5 30 "${RUN_NODE[@]}" "$@"
   echo "exit=${status}"
   echo "${output}"
 }

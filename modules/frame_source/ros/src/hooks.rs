@@ -34,29 +34,35 @@ impl Hooks {
 
     /// A color image arrived; `Some` while continuous and a new set is complete.
     pub fn on_color(&mut self, msg: Image) -> Option<Frame> {
-        let stamped = Stamped {
-            stamp_ns: stamp_ns(&msg.header.stamp),
-            data: msg,
-        };
-        self.source.push_color(stamped).map(to_msg)
+        let stamp = stamp_ns(&msg.header.stamp);
+        self.source
+            .push_color(Stamped {
+                stamp_ns: stamp,
+                data: msg,
+            })
+            .map(to_msg)
     }
 
     /// A depth image arrived; `Some` while continuous and a new set is complete.
     pub fn on_depth(&mut self, msg: Image) -> Option<Frame> {
-        let stamped = Stamped {
-            stamp_ns: stamp_ns(&msg.header.stamp),
-            data: msg,
-        };
-        self.source.push_depth(stamped).map(to_msg)
+        let stamp = stamp_ns(&msg.header.stamp);
+        self.source
+            .push_depth(Stamped {
+                stamp_ns: stamp,
+                data: msg,
+            })
+            .map(to_msg)
     }
 
     /// A camera_info arrived; `Some` while continuous and a new set is complete.
     pub fn on_camera_info(&mut self, msg: CameraInfo) -> Option<Frame> {
-        let stamped = Stamped {
-            stamp_ns: stamp_ns(&msg.header.stamp),
-            data: msg,
-        };
-        self.source.push_camera_info(stamped).map(to_msg)
+        let stamp = stamp_ns(&msg.header.stamp);
+        self.source
+            .push_camera_info(Stamped {
+                stamp_ns: stamp,
+                data: msg,
+            })
+            .map(to_msg)
     }
 
     /// ONCE: the latest matched set stamped with `request_id`, or the
