@@ -33,9 +33,9 @@ impl<C: Clone, D: Clone, I: Clone> Match<'_, C, D, I> {
 
 /// Finds the latest set whose spread is within `tolerance_ns`.
 ///
-/// Colors are tried newest first; for each, the depth and camera_info closest
-/// to it are taken (ties: the one buffered first). The first set within
-/// tolerance wins.
+/// Colors are tried newest first (equal stamps: the later-buffered first);
+/// for each, the depth / camera_info pair minimising the whole-set spread is
+/// taken (ties: the later-buffered). The first set within tolerance wins.
 pub(crate) fn find_match<'a, C, D, I>(
     color: &'a VecDeque<Stamped<C>>,
     depth: &'a VecDeque<Stamped<D>>,
@@ -54,22 +54,14 @@ pub(crate) fn find_match<'a, C, D, I>(
         return Err(Failure::NoInput { missing });
     }
 
-    // Stable sort: among equal color stamps the one buffered first is tried first.
-    let mut colors: Vec<&Stamped<C>> = color.iter().collect();
+    // Reverse buffer order + stable sort: among equal color stamps the one
+    // buffered last is tried first.
+    let mut colors: Vec<&Stamped<C>> = color.iter().rev().collect();
     colors.sort_by_key(|c| Reverse(c.stamp_ns));
 
     let mut best_spread_ns = u64::MAX;
     for c in colors {
-        let candidate = Match {
-            color: c,
-            depth: closest(depth, c.stamp_ns),
-            camera_info: closest(camera_info, c.stamp_ns),
-        };
-        let spread_ns = spread([
-            candidate.color.stamp_ns,
-            candidate.depth.stamp_ns,
-            candidate.camera_info.stamp_ns,
-        ]);
+        let (candidate, spread_ns) = best_set_for(c, depth, camera_info);
         if spread_ns <= tolerance_ns {
             return Ok(candidate);
         }
@@ -81,11 +73,30 @@ pub(crate) fn find_match<'a, C, D, I>(
     })
 }
 
-/// The message in a non-empty buffer closest in time to `stamp`.
-fn closest<T>(buf: &VecDeque<Stamped<T>>, stamp: StampNs) -> &Stamped<T> {
-    buf.iter()
-        .min_by_key(|m| m.stamp_ns.abs_diff(stamp))
-        .expect("caller checked the buffer is non-empty")
+/// For one color, the depth / camera_info pair with the smallest whole-set
+/// spread; on equal spread the later-buffered pair wins. Buffers are non-empty.
+fn best_set_for<'a, C, D, I>(
+    color: &'a Stamped<C>,
+    depth: &'a VecDeque<Stamped<D>>,
+    camera_info: &'a VecDeque<Stamped<I>>,
+) -> (Match<'a, C, D, I>, u64) {
+    let mut best: Option<(Match<'a, C, D, I>, u64)> = None;
+    for d in depth {
+        for i in camera_info {
+            let spread_ns = spread([color.stamp_ns, d.stamp_ns, i.stamp_ns]);
+            if best.as_ref().map_or(true, |(_, b)| spread_ns <= *b) {
+                best = Some((
+                    Match {
+                        color,
+                        depth: d,
+                        camera_info: i,
+                    },
+                    spread_ns,
+                ));
+            }
+        }
+    }
+    best.expect("caller checked the buffers are non-empty")
 }
 
 /// `max - min` of the stamps; `abs_diff` cannot overflow for any `i64` pair.

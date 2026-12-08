@@ -12,7 +12,7 @@ pub struct FrameSource<C, D, I> {
     depth: VecDeque<Stamped<D>>,
     camera_info: VecDeque<Stamped<I>>,
     /// `Some` while in CONTINUOUS mode.
-    id_gen: Option<Box<dyn FnMut() -> String>>,
+    id_gen: Option<Box<dyn FnMut() -> String + Send>>,
     /// Color stamp of the last set published in CONTINUOUS mode; kept across
     /// `stop` so a restart does not republish an already-published set.
     last_published_ns: Option<StampNs>,
@@ -61,7 +61,7 @@ impl<C: Clone, D: Clone, I: Clone> FrameSource<C, D, I> {
     }
 
     /// Enters CONTINUOUS mode; `id_gen` supplies each published frame's id.
-    pub fn start_continuous(&mut self, id_gen: Box<dyn FnMut() -> String>) {
+    pub fn start_continuous(&mut self, id_gen: Box<dyn FnMut() -> String + Send>) {
         self.id_gen = Some(id_gen);
     }
 

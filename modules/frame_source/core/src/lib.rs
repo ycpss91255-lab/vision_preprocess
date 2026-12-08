@@ -85,6 +85,18 @@ pub enum Failure {
     },
 }
 
+impl fmt::Display for ConfigError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ConfigError::ZeroBufferSize => write!(f, "buffer_size must be greater than 0"),
+        }
+    }
+}
+
+impl std::error::Error for ConfigError {}
+
+impl std::error::Error for Failure {}
+
 impl fmt::Display for Failure {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
