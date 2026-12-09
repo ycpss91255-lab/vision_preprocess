@@ -11,6 +11,8 @@ vision 系統的**前處理模組集合**：影像送進模型前的處理，例
 - 每個模組要驗證自己的輸入與輸出，並用一份 TOML 宣告輸入、輸出的名稱和型別（D18、D32）；整個系統的驗證在 `vision_system` 做。
 - 模組之間怎麼串接，由 [`pipeline_scheduler`](https://github.com/ycpss91255-lab/pipeline_scheduler) 的 `config.toml` 決定（D2、D14），模組本身不知道上下游是誰。
 
-## 狀態
+## 模組
 
-佔位中，尚未實作。
+| 模組 | 說明 |
+|---|---|
+| [frame_source](modules/frame_source/README.md) | 取一幀並蓋上請求編號：彩色、深度、相機內參組成 `vision_interfaces/msg/Frame`，由排程器指揮 |
