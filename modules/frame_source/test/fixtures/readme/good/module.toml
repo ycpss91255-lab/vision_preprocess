@@ -1,0 +1,10 @@
+[module]
+name = "frame_source"
+
+[[inputs]]
+port = "color"
+type = "sensor_msgs/msg/Image"
+
+[[outputs]]
+port = "frame"
+type = "vision_interfaces/msg/Frame"
