@@ -19,6 +19,7 @@ use std::time::Duration;
 
 use frame_source_core::Config;
 use frame_source_ros::hooks::Hooks;
+use frame_source_ros::rclrs::rosidl_runtime_rs::Message;
 use frame_source_ros::rclrs::*;
 use pipeline_scheduler_step::ros::{ContinuousStart, StepNode, StepRequest};
 use ros_env::vision_interfaces::msg::Frame;
@@ -64,17 +65,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     // Reads scheduler.*; subscribes the scheduler's step_command / wiring.
     let step = StepNode::new(&node)?;
 
-    let color_topic = frame_source_ros::topics::input(&node, "color")?;
-    let depth_topic = frame_source_ros::topics::input(&node, "depth")?;
-    let info_topic = frame_source_ros::topics::input(&node, "camera_info")?;
-    let frame_topic = frame_source_ros::topics::output(&node, "frame")?;
-    let color_qos = frame_source_ros::qos::input(&node, "color")?;
-    let depth_qos = frame_source_ros::qos::input(&node, "depth")?;
-    let info_qos = frame_source_ros::qos::input(&node, "camera_info")?;
-    let frame_qos = frame_source_ros::qos::output(&node, "frame")?;
-
+    // Ports are made by StepNode, so a Wiring announcement can move them.
+    let frame = PortParams::output(&node, "frame")?;
     let publisher =
-        Arc::new(step.output::<Frame>("frame", frame_topic.as_str(), frame_qos.profile())?);
+        Arc::new(step.output::<Frame>("frame", frame.topic.as_str(), frame.qos.profile())?);
     // Publishes a Frame the hooks returned while continuous; a failed
     // publish must not stop the node (contract 5.2: log it, keep going),
     // repeats are throttled.
@@ -93,23 +87,24 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
     };
 
-    // Unpaired inputs: ONCE does not wait for them, the hooks keep them.
-    step.input(
+    // Unpaired inputs (no request_id): ONCE does not wait for them, the
+    // hooks keep them.
+    let _color = input(
+        &node,
+        &step,
         "color",
-        color_topic.as_str(),
-        color_qos.profile(),
         feed(&hooks, &publish, Hooks::on_color),
     )?;
-    step.input(
+    let _depth = input(
+        &node,
+        &step,
         "depth",
-        depth_topic.as_str(),
-        depth_qos.profile(),
         feed(&hooks, &publish, Hooks::on_depth),
     )?;
-    step.input(
+    let _camera_info = input(
+        &node,
+        &step,
         "camera_info",
-        info_topic.as_str(),
-        info_qos.profile(),
         feed(&hooks, &publish, Hooks::on_camera_info),
     )?;
 
@@ -119,6 +114,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         let hooks = Arc::clone(&hooks);
         let publisher = Arc::clone(&publisher);
         step.on_command(move |req: StepRequest| {
+            // Bound first so the lock is released before publishing.
             let result = lock(&hooks).on_once(req.request_id());
             match result {
                 Ok(frame) => match publisher.publish(frame) {
@@ -165,6 +161,47 @@ fn at_least<T: TryFrom<i64>>(name: &str, value: i64, min: i64) -> Result<T, Stri
         .ok_or_else(|| {
             format!("parameter '{name}': invalid value {value} (expected an integer >= {min})")
         })
+}
+
+/// The parameters of one port: topic `topics.<dir>.<port>` and QoS
+/// `qos.<dir>.<port>.*`. Keep it while the node runs: rclrs undeclares a
+/// parameter when its handle is dropped.
+struct PortParams {
+    topic: frame_source_ros::topics::Topic,
+    qos: frame_source_ros::qos::PortQos,
+}
+
+impl PortParams {
+    fn input(node: &Node, port: &str) -> Result<Self, Box<dyn std::error::Error>> {
+        Ok(Self {
+            topic: frame_source_ros::topics::input(node, port)?,
+            qos: frame_source_ros::qos::input(node, port)?,
+        })
+    }
+
+    fn output(node: &Node, port: &str) -> Result<Self, Box<dyn std::error::Error>> {
+        Ok(Self {
+            topic: frame_source_ros::topics::output(node, port)?,
+            qos: frame_source_ros::qos::output(node, port)?,
+        })
+    }
+}
+
+/// Registers the unpaired input port `port` on `step` with `callback`; the
+/// returned parameters must outlive the spin.
+fn input<M, F>(
+    node: &Node,
+    step: &StepNode,
+    port: &str,
+    callback: F,
+) -> Result<PortParams, Box<dyn std::error::Error>>
+where
+    M: Message,
+    F: Fn(M) + Send + Sync + 'static,
+{
+    let params = PortParams::input(node, port)?;
+    step.input(port, params.topic.as_str(), params.qos.profile(), callback)?;
+    Ok(params)
 }
 
 /// Subscription callback: hands each message to `on` and publishes the
