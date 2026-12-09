@@ -53,6 +53,10 @@ rs_probe_build_once() {
   if [[ ! -f "${status_file}" ]]; then
     local src rc=0
     src="$(rs_stage_src)/test/fixtures/topic_probe"
+    # Resolve with the workspace's lock: the fixture has none, and offline
+    # resolution refuses a locked crate version that was yanked since
+    # (the image pre-fetches exactly the workspace lock's versions).
+    [[ -f "${src}/Cargo.lock" ]] || cp "$(rs_stage_src)/Cargo.lock" "${src}/Cargo.lock"
     CARGO_TARGET_DIR="${RS_WS}/topic_probe_target" \
       cargo build --manifest-path "${src}/Cargo.toml" \
       >"${RS_WS}/topic_probe.build.log" 2>&1 || rc=$?

@@ -18,6 +18,12 @@ if [[ -f /opt/vision_interfaces/install/setup.bash ]]; then
   # shellcheck disable=SC1091
   source /opt/vision_interfaces/install/setup.bash
 fi
+# pipeline_scheduler_msgs v0.1.1 overlay of the image (Dockerfile, devel
+# stage): StepCommand / StepStatus for pipeline_scheduler_step.
+if [[ -f /opt/pipeline_scheduler_msgs/install/setup.bash ]]; then
+  # shellcheck disable=SC1091
+  source /opt/pipeline_scheduler_msgs/install/setup.bash
+fi
 
 # Writable copy of the repo's Cargo workspace (the mount is read-only and
 # cargo may want to write Cargo.lock). Copied once per container run.

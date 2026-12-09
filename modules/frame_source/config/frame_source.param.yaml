@@ -6,6 +6,22 @@
     tolerance_ns: 10000000
     # Messages kept per input; the oldest is dropped beyond this.
     buffer_size: 10
+    # Scheduler integration package (pipeline_scheduler doc/contract.md 5.1).
+    # step and node are defaults: a deployment param file sets this node's
+    # step name and the scheduler's absolute node name.
+    scheduler:
+      # Step name ([[step]].name) this node answers StepCommands for.
+      step: frame_source
+      # Absolute name of the scheduler node; its step_command / wiring /
+      # step_status topics live under it.
+      node: /vision/pipeline_scheduler
+      # Whether the scheduler's Wiring announcements (layer 4) move the ports.
+      wiring:
+        enabled: true
+      # request_ids kept per paired input port (> 0). frame_source pairs no
+      # input (color / depth / camera_info carry no request_id); the package
+      # still requires the value.
+      input_buffer: 8
     topics:
       input:
         color: ~/input/color

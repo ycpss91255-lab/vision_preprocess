@@ -7,7 +7,7 @@ image := "frame_source-dev"
 test_image := "frame_source-test"
 dir := justfile_directory()
 run := "docker run --rm -u $(id -u):$(id -g) -e HOME=/tmp -e CARGO_TARGET_DIR=/tmp/target -e CARGO_NET_OFFLINE=true -v " + dir + ":/work:ro -w /work"
-ros := "source /opt/ros/${ROS_DISTRO}/setup.bash && source /opt/vision_interfaces/install/setup.bash && "
+ros := "source /opt/ros/${ROS_DISTRO}/setup.bash && source /opt/vision_interfaces/install/setup.bash && source /opt/pipeline_scheduler_msgs/install/setup.bash && "
 
 # Build the devel image (crates pre-fetched).
 build-image:

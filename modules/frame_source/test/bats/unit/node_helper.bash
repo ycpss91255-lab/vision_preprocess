@@ -159,13 +159,23 @@ start_run() {
 }
 
 # Topics listed under "<section>:" of `ros2 node info`, minus the ones
-# every node has.
+# every node has and the scheduler endpoints the integration package adds
+# (pipeline_scheduler doc/contract.md 5.1: <scheduler.node>/step_command,
+# /wiring, /step_status; 14_scheduler_step checks those). scheduler.node is
+# read from the installed repo param file, the file these specs run with.
 node_topics() {
-  local section="$1" info="$2"
+  local section="$1" info="$2" sched
+  sched="$(param_get "$(repo_params)" scheduler.node 2>/dev/null)" || sched=""
   awk -v want="  ${section}:" '
     /^  [A-Z][A-Za-z ]*:$/ { insec = ($0 == want); next }
     insec && /^    \// { sub(/^ +/, ""); sub(/:.*/, ""); print }
-  ' <<<"${info}" | grep -vxE '/parameter_events|/rosout' | sort
+  ' <<<"${info}" |
+    awk -v sched="${sched}" '
+      $0 == "/parameter_events" || $0 == "/rosout" { next }
+      sched != "" && ($0 == sched "/step_command" || $0 == sched "/wiring" ||
+        $0 == sched "/step_status") { next }
+      { print }
+    ' | sort
 }
 
 dump_node_log() {

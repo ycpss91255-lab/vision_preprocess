@@ -3,9 +3,15 @@
 //! (sensor_msgs/CameraInfo), and publishes `~/output/frame`
 //! (vision_interfaces/Frame): the latest color / depth / camera_info set
 //! within `tolerance_ns`, stamped with the scheduler's request id
-//! (frame_source_ros::hooks). Topic names, each port's QoS, tolerance_ns and
-//! buffer_size are mandatory parameters: their values come from
-//! config/frame_source.param.yaml (or a later layer), never from code.
+//! (frame_source_ros::hooks). Topic names, each port's QoS, tolerance_ns,
+//! buffer_size and scheduler.* are mandatory parameters: their values come
+//! from config/frame_source.param.yaml (or a later layer), never from code.
+//!
+//! The scheduler directs it through the integration package
+//! (pipeline_scheduler doc/contract.md section 5): the ports are made by
+//! StepNode (inputs unpaired: they carry no request_id), ONCE publishes the
+//! latest matched set and reports DONE or FAILED with the reason, and
+//! CONTINUOUS publishes every new set until STOP.
 
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -13,7 +19,9 @@ use std::time::Duration;
 
 use frame_source_core::Config;
 use frame_source_ros::hooks::Hooks;
+use frame_source_ros::rclrs::rosidl_runtime_rs::Message;
 use frame_source_ros::rclrs::*;
+use pipeline_scheduler_step::ros::{ContinuousStart, StepNode, StepRequest};
 use ros_env::vision_interfaces::msg::Frame;
 
 const NODE_NAME: &str = "frame_source";
@@ -54,21 +62,18 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         Hooks::new(config).map_err(|e| format!("parameter '{BUFFER_SIZE_PARAM}': {e}"))?,
     ));
 
-    let color_topic = frame_source_ros::topics::input(&node, "color")?;
-    let depth_topic = frame_source_ros::topics::input(&node, "depth")?;
-    let info_topic = frame_source_ros::topics::input(&node, "camera_info")?;
-    let frame_topic = frame_source_ros::topics::output(&node, "frame")?;
-    let color_qos = frame_source_ros::qos::input(&node, "color")?;
-    let depth_qos = frame_source_ros::qos::input(&node, "depth")?;
-    let info_qos = frame_source_ros::qos::input(&node, "camera_info")?;
-    let frame_qos = frame_source_ros::qos::output(&node, "frame")?;
+    // Reads scheduler.*; subscribes the scheduler's step_command / wiring.
+    let step = StepNode::new(&node)?;
 
+    // Ports are made by StepNode, so a Wiring announcement can move them.
+    let frame = PortParams::output(&node, "frame")?;
     let publisher =
-        node.create_publisher::<Frame>(frame_topic.as_str().qos(frame_qos.profile()))?;
-    // Publishes a Frame the hooks returned; a failed publish must not stop
-    // the node, repeats are throttled.
+        Arc::new(step.output::<Frame>("frame", frame.topic.as_str(), frame.qos.profile())?);
+    // Publishes a Frame the hooks returned while continuous; a failed
+    // publish must not stop the node (contract 5.2: log it, keep going),
+    // repeats are throttled.
     let publish = {
-        let publisher = publisher.clone();
+        let publisher = Arc::clone(&publisher);
         let logger = node.logger().clone();
         move |frame: Option<Frame>| {
             if let Some(frame) = frame {
@@ -82,30 +87,54 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
     };
 
-    let _color_sub = node.create_subscription(
-        color_topic.as_str().qos(color_qos.profile()),
+    // Unpaired inputs (no request_id): ONCE does not wait for them, the
+    // hooks keep them.
+    let _color = input(
+        &node,
+        &step,
+        "color",
         feed(&hooks, &publish, Hooks::on_color),
     )?;
-    let _depth_sub = node.create_subscription(
-        depth_topic.as_str().qos(depth_qos.profile()),
+    let _depth = input(
+        &node,
+        &step,
+        "depth",
         feed(&hooks, &publish, Hooks::on_depth),
     )?;
-    let _info_sub = node.create_subscription(
-        info_topic.as_str().qos(info_qos.profile()),
+    let _camera_info = input(
+        &node,
+        &step,
+        "camera_info",
         feed(&hooks, &publish, Hooks::on_camera_info),
     )?;
 
-    // Scheduler integration (pipeline_scheduler doc/contract.md section 5):
-    // not landed yet. Once it does, build a StepNode on `node` and wire its
-    // callbacks to the hooks above:
-    //   on_command(req)        -> match lock(&hooks).on_once(req.request_id()) {
-    //                                Ok(frame) => publish(Some(frame)), req.done(),
-    //                                Err(text) => req.failed(text),
-    //                             }
-    //   on_continuous start    -> lock(&hooks).on_continuous_start(run.request_id)
-    //   on_continuous stop     -> lock(&hooks).on_continuous_stop()
-    // The package itself sends STARTED and STOP's DONE, rejects ONCE during
-    // CONTINUOUS and filters by step. Until then no frame is published.
+    // ONCE: the package sent STARTED; publish the latest matched set and
+    // report DONE, or FAILED with the reason.
+    {
+        let hooks = Arc::clone(&hooks);
+        let publisher = Arc::clone(&publisher);
+        step.on_command(move |req: StepRequest| {
+            // Bound first so the lock is released before publishing.
+            let result = lock(&hooks).on_once(req.request_id());
+            match result {
+                Ok(frame) => match publisher.publish(frame) {
+                    Ok(()) => req.done(),
+                    Err(e) => req.failed(&format!("output 'frame': publish failed: {e}")),
+                },
+                Err(reason) => req.failed(&reason),
+            }
+        });
+    }
+
+    // CONTINUOUS: every new set carries the starting request_id until stop.
+    {
+        let on_start = Arc::clone(&hooks);
+        let on_stop = Arc::clone(&hooks);
+        step.on_continuous(
+            move |run: ContinuousStart| lock(&on_start).on_continuous_start(&run.request_id),
+            move |_request_id: &str| lock(&on_stop).on_continuous_stop(),
+        );
+    }
 
     // SIGINT / SIGTERM halt the spin, so the ready file is deleted below.
     frame_source_ros::shutdown::halt_on_signals(executor.commands().clone())?;
@@ -132,6 +161,47 @@ fn at_least<T: TryFrom<i64>>(name: &str, value: i64, min: i64) -> Result<T, Stri
         .ok_or_else(|| {
             format!("parameter '{name}': invalid value {value} (expected an integer >= {min})")
         })
+}
+
+/// The parameters of one port: topic `topics.<dir>.<port>` and QoS
+/// `qos.<dir>.<port>.*`. Keep it while the node runs: rclrs undeclares a
+/// parameter when its handle is dropped.
+struct PortParams {
+    topic: frame_source_ros::topics::Topic,
+    qos: frame_source_ros::qos::PortQos,
+}
+
+impl PortParams {
+    fn input(node: &Node, port: &str) -> Result<Self, Box<dyn std::error::Error>> {
+        Ok(Self {
+            topic: frame_source_ros::topics::input(node, port)?,
+            qos: frame_source_ros::qos::input(node, port)?,
+        })
+    }
+
+    fn output(node: &Node, port: &str) -> Result<Self, Box<dyn std::error::Error>> {
+        Ok(Self {
+            topic: frame_source_ros::topics::output(node, port)?,
+            qos: frame_source_ros::qos::output(node, port)?,
+        })
+    }
+}
+
+/// Registers the unpaired input port `port` on `step` with `callback`; the
+/// returned parameters must outlive the spin.
+fn input<M, F>(
+    node: &Node,
+    step: &StepNode,
+    port: &str,
+    callback: F,
+) -> Result<PortParams, Box<dyn std::error::Error>>
+where
+    M: Message,
+    F: Fn(M) + Send + Sync + 'static,
+{
+    let params = PortParams::input(node, port)?;
+    step.input(port, params.topic.as_str(), params.qos.profile(), callback)?;
+    Ok(params)
 }
 
 /// Subscription callback: hands each message to `on` and publishes the

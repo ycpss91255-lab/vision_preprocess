@@ -13,6 +13,10 @@ log.workspace = true
 frame_source_core.workspace = true
 rclrs.workspace = true
 ros-env.workspace = true
+# Scheduler integration package (StepNode): the node's ports and its
+# ONCE / CONTINUOUS / STOP commands. tests/scheduler_params.rs also checks
+# the repo param file against its parameter names.
+pipeline_scheduler_step.workspace = true
 
 # The node (ROS executable `ros2 run frame_source_ros frame_source`).
 [[bin]]

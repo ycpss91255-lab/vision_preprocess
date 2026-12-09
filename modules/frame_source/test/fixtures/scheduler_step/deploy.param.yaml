@@ -1,0 +1,9 @@
+# Deployment param file of the scheduler e2e spec (14_scheduler_step.bats):
+# loaded after the repo param file, it sets the step name and the
+# scheduler's node name of this deployment (pipeline_scheduler
+# doc/contract.md 5.1); the fake scheduler (driver.py) is that node.
+/**:
+  ros__parameters:
+    scheduler:
+      step: frame_e2e
+      node: /e2e/pipeline_scheduler

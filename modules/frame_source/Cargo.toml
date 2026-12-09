@@ -18,5 +18,9 @@ rclrs = "0.8"
 libc = "0.2"
 # frame_source_ros forwards `log` records to ROS logging.
 log = { version = "0.4", features = ["std"] }
+# Scheduler integration package (pipeline_scheduler doc/contract.md section
+# 5): StepNode, StepRequest. Needs pipeline_scheduler_msgs sourced (image:
+# /opt/pipeline_scheduler_msgs).
+pipeline_scheduler_step = { git = "https://github.com/ycpss91255-lab/pipeline_scheduler", tag = "v0.1.1" }
 # Generated interface crates of the sourced ROS install (std_msgs, ...).
 ros-env = "0.3"
