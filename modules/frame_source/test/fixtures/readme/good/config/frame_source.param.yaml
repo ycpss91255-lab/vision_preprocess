@@ -1,0 +1,24 @@
+/**:
+  ros__parameters:
+    tolerance_ns: 10000000
+    buffer_size: 10
+    scheduler:
+      step: frame_source
+      node: /pipeline_scheduler
+      wiring:
+        enabled: true
+      input_buffer: 8
+    topics:
+      input:
+        color: ~/input/color
+      output:
+        frame: ~/output/frame
+    qos:
+      input:
+        color:
+          reliability: best_effort
+          depth: 5
+      output:
+        frame:
+          reliability: reliable
+          depth: 10

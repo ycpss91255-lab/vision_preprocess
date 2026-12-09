@@ -23,6 +23,12 @@ build-test-image:
 test *args: build-test-image
     {{run}} {{test_image}} bash -c '{{ros}}exec bats --print-output-on-failure "$@" /work/test/bats/unit' bash {{args}}
     {{run}} {{test_image}} sh test/sh/param_default_lint_test.sh
+    just -f "{{dir}}/justfile" test-readme
+
+# README checks (test/sh/readme_test.sh): this module's README.md and the
+# repo root README.md (mounted read-only as /repo/README.md).
+test-readme: build-test-image
+    {{run}} -v "{{dir}}/../../README.md:/repo/README.md:ro" {{test_image}} sh test/sh/readme_test.sh /repo/README.md
 
 # cargo fmt --check + cargo clippy (warnings are errors) on the workspace.
 lint: build-image
