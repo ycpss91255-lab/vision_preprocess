@@ -1,14 +1,16 @@
-//! What the node hands to the scheduler integration package
-//! (pipeline_scheduler doc/contract.md section 5.1) once it lands:
+//! The node's side of the scheduler integration package
+//! (pipeline_scheduler doc/contract.md section 5.1); `main.rs` wires
+//! StepNode's callbacks to it:
 //!
 //! - `on_command(req)`: [`Hooks::on_once`] with `req.request_id()`; on
 //!   `Ok(frame)` publish it and `req.done()`, on `Err(text)` `req.failed(text)`.
 //! - `on_continuous` start / stop: [`Hooks::on_continuous_start`] /
 //!   [`Hooks::on_continuous_stop`].
 //!
-//! The three input callbacks feed [`Hooks::on_color`], [`Hooks::on_depth`]
-//! and [`Hooks::on_camera_info`]; while continuous, a call that completes a
-//! new set returns the Frame to publish.
+//! The three unpaired input ports (`StepNode::input`) feed
+//! [`Hooks::on_color`], [`Hooks::on_depth`] and [`Hooks::on_camera_info`];
+//! while continuous, a call that completes a new set returns the Frame to
+//! publish.
 //!
 //! Frame: `header.request_id` = the request id, `header.stamp` and
 //! `header.frame_id` = the color image's; color / depth / camera_info are the
