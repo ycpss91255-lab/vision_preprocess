@@ -1,24 +1,4 @@
 #!/usr/bin/env bats
-# Issue #1, second slice, step 4: readiness and health check (Q6 decision
-# on ros_node-rs#1; doc/node-spec.md, "就緒與健康檢查").
-#
-#   - frame_source_ros::ready: at start the node deletes its old ready file; once
-#     initialisation (parameters, endpoints, core) is done it writes the
-#     ready file with its PID; on a normal exit it deletes it.
-#   - Ready file: <dir>/<node full name without the leading /, other /
-#     replaced by .>, e.g. /t/frame_source -> t.frame_source. Content: the PID
-#     and the process start time (field 22 of /proc/<pid>/stat), separated
-#     by a space, e.g. "1234 567890" (a reused PID must not look ready). <dir> is
-#     $ROS_NODE_READY_DIR, or /tmp/ros_node_ready when unset (a runtime
-#     convention, not a ROS parameter).
-#   - Check command: bin target node_ready of frame_source_ros,
-#     `node_ready <node full name>`: 0 when the ready file exists, its PID
-#     is alive and that process's start time matches; non-zero otherwise
-#     (including the old PID-only format); 2 and a usage text without
-#     argument.
-#
-# Every command runs under a timeout. Node helpers: node_helper.bash.
-
 READY_NAME=t.frame_source
 
 setup_file() {
@@ -43,37 +23,29 @@ teardown() {
   node_teardown
 }
 
-# Fail unless the build installed node_ready.
 require_ready_bin() {
   require_build || return 1
   [[ -x "${READY_BIN}" ]] || { echo "not installed: ${READY_BIN}"; return 1; }
 }
 
-# ready_check [args...]: run node_ready under a timeout (bats `run`).
 ready_check() {
   run timeout --signal=INT --kill-after=5 10 "${READY_BIN}" "$@"
   echo "node_ready $*: exit=${status} ${output}"
 }
 
-# proc_starttime <pid>: field 22 of /proc/<pid>/stat (start time, clock
-# ticks since boot). Fields are counted after the last ')' so a comm with
-# spaces or ')' does not shift them: the text after ") " starts at field 3.
 proc_starttime() {
   sed 's/.*) //' "/proc/$1/stat" | awk '{print $20}'
 }
 
-# start_sleep: a live process whose PID the specs write into ready files.
 start_sleep() {
   sleep 300 &
   SLEEP_PID=$!
 }
 
-# PID of the running frame_source process (not ros2 run / ros2 launch).
 node_proc_pid() {
   pgrep -f -- '/lib/frame_source_ros/frame_source( |$)' | head -n 1
 }
 
-# wait_ready: poll node_ready /t/frame_source until it returns 0 (~30 s).
 wait_ready() {
   for _ in $(seq 1 30); do
     if ! alive "${NODE_PID}"; then
@@ -90,16 +62,12 @@ wait_ready() {
   return 1
 }
 
-# alive <pid>: the process exists and is not a zombie (a background job
-# of this shell, or an orphan in a container without a reaping init, stays
-# a zombie after it exits; kill -0 still succeeds on it).
 alive() {
   local st
   st="$(ps -o stat= -p "$1" 2>/dev/null)"
   [[ -n "${st}" && "${st}" != Z* ]]
 }
 
-# wait_gone <pid>: wait (~20 s) until the process has exited.
 wait_gone() {
   for _ in $(seq 1 40); do
     alive "$1" || return 0
@@ -109,8 +77,6 @@ wait_gone() {
   return 1
 }
 
-# A param file without tolerance_ns (initialisation fails when the node
-# reads it).
 partial_params() {
   local out="${BATS_TEST_TMPDIR}/partial.param.yaml"
   param_edit "$(repo_params)" "${out}" tolerance_ns
@@ -146,7 +112,6 @@ partial_params() {
   content="$(cat "${READY_FILE}")"
   echo "ready file ${READY_FILE}: [${content}] frame_source: pid [${pid}] starttime [${start}]"
   [ "$(xargs <<<"${content}")" = "${pid} ${start}" ]
-  # Also through ros2 run, as the healthcheck docs show it.
   run timeout --signal=INT --kill-after=5 20 ros2 run frame_source_ros node_ready /t/frame_source
   echo "ros2 run frame_source_ros node_ready /t/frame_source: exit=${status} ${output}"
   [ "${status}" -eq 0 ]
@@ -155,14 +120,12 @@ partial_params() {
 @test "stale ready file with a live PID, failing initialisation: node deletes it, node_ready non-zero" {
   require_build
   start_sleep
-  # A ready file that would pass the check: live PID, its real start time.
   echo "${SLEEP_PID} $(proc_starttime "${SLEEP_PID}")" >"${READY_FILE}"
   local params
   params="$(partial_params)"
   start_run --params-file "${params}"
   wait_gone "${NODE_PID}" || { dump_node_log; false; }
   dump_node_log
-  # The node got as far as declaring parameters (not an argument parse error).
   grep -qF 'tolerance_ns' "${NODE_LOG}" || { echo "log does not name tolerance_ns"; false; }
   [ ! -e "${READY_FILE}" ] || { echo "stale ready file still there: $(cat "${READY_FILE}")"; false; }
   require_ready_bin

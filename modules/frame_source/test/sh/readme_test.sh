@@ -1,18 +1,4 @@
 #!/bin/sh
-# vision_preprocess#1 (R6): the module README and the root README.
-#
-# Run (inside the devel-test image, module dir as cwd; `just test-readme`):
-#   sh test/sh/readme_test.sh [<root README.md>]
-# The root README defaults to $ROOT_README, else ../../README.md.
-#
-# 1. Self-test of the checker test/lib/readme_check.py on
-#    test/fixtures/readme/good (passes) and on broken copies of it (each
-#    fails with the expected check).
-# 2. The real check: modules/frame_source/README.md against module.toml and
-#    config/frame_source.param.yaml (read now, so parameter defaults are
-#    never hard-coded here), and the root README. What is checked: see the
-#    docstring of test/lib/readme_check.py.
-
 CHECK=test/lib/readme_check.py
 FIX=test/fixtures/readme/good
 ROOT_README=${1:-${ROOT_README:-../../README.md}}
@@ -29,9 +15,6 @@ pass() {
 	echo "ok:   $*"
 }
 
-# broken <name> <sed expr> [<file in fixture>]: copy of the good fixture
-# with the sed expression applied to that file (default README.md); the
-# checker must fail and print a FAIL line containing <expect>.
 broken() {
 	name=$1 expr=$2 expect=$3 file=${4:-README.md}
 	d="$TMP/$name"
@@ -46,8 +29,6 @@ broken() {
 		printf '%s\n' "$out" | grep '^FAIL:'
 	fi
 }
-
-# --- 1. checker self-test ------------------------------------------------------
 
 out=$(python3 -I "$CHECK" "$FIX" "$FIX/ROOT_README.md" 2>&1)
 rc=$?
@@ -82,8 +63,6 @@ broken home_path 's/^Fixture for/See \/home\/someone\/ws for/' "no home director
 broken home_tilde 's/^Fixture for/See ~\/ws for/' "no home directory path"
 broken root_no_link 's/(modules\/frame_source\/README.md)//' "root README lists frame_source" ROOT_README.md
 broken root_placeholder '$a 佔位中，尚未實作。' "root README no longer a placeholder" ROOT_README.md
-
-# --- 2. the real READMEs ---------------------------------------------------------
 
 out=$(python3 -I "$CHECK" . "$ROOT_README" 2>&1)
 rc=$?

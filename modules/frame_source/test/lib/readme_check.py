@@ -32,7 +32,6 @@ import sys
 import tomli
 import yaml
 
-# Keys whose default value must appear next to them.
 DOCUMENTED = re.compile(r"^(tolerance_ns|buffer_size|scheduler\..+)$")
 HEADINGS = {
     "用途": r"用途",
@@ -41,7 +40,6 @@ HEADINGS = {
     "使用方式": r"使用方式",
 }
 HOME_PATH = re.compile(r"/home/|/Users/|/root/|\$HOME|\$\{HOME\}|~/(?!input/|output/|<)")
-# A name / value standing alone: not part of a longer dotted name or path.
 EDGE_L, EDGE_R = r"(?<![\w./-])", r"(?![\w/-]|\.\w)"
 
 fails = 0

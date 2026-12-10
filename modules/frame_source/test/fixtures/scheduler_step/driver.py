@@ -51,7 +51,6 @@ STATUS_QOS = QoSProfile(reliability=ReliabilityPolicy.RELIABLE,
 WIRING_QOS = QoSProfile(reliability=ReliabilityPolicy.RELIABLE,
                         durability=DurabilityPolicy.TRANSIENT_LOCAL,
                         history=HistoryPolicy.KEEP_LAST, depth=1)
-# Reliable publishers match the node's sensor-data (best effort) inputs too.
 DATA_QOS = QoSProfile(reliability=ReliabilityPolicy.RELIABLE,
                       durability=DurabilityPolicy.VOLATILE,
                       history=HistoryPolicy.KEEP_LAST, depth=10)
@@ -176,8 +175,6 @@ def ready(f):
 
 
 def scenario_endpoints(f, _args):
-    # ready() already checked them; the input / output topics are still the
-    # node's ~/input/<port> and ~/output/frame once StepNode created them.
     name = 'ports via StepNode keep ~/input/<port> and ~/output/frame'
     subs = {p: len(f.node_subs(t)) for p, t in IN.items()}
     pubs = len(f.node_pubs(OUT))

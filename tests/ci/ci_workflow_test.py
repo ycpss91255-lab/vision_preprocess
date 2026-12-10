@@ -52,7 +52,6 @@ MAIN = ".github/workflows/main.yaml"
 OLD_WORKFLOW = ".github/workflows/ci.yaml"
 IMAGE_NAME = "vision_preprocess"
 MODULES = ["frame_source"]
-# Names the default image rules give every repo under the workspace.
 SHARED_NAMES = {"vision", "vision_ws", "src", "ros_node-rs", "base", "template"}
 
 results = []
@@ -61,7 +60,7 @@ results = []
 def check(desc, fn):
     try:
         ok, why = fn()
-    except Exception as e:  # a missing file or key is a failure, not a crash
+    except Exception as e:
         ok, why = False, "%s: %s" % (type(e).__name__, e)
     results.append(ok)
     print("%s  %s%s" % ("PASS" if ok else "FAIL", desc, "" if ok or not why else "\n      " + why))
@@ -76,7 +75,6 @@ def load_main():
 
 
 def triggers(wf):
-    # PyYAML (YAML 1.1) reads the key `on` as True.
     on = wf.get("on", wf.get(True))
     if isinstance(on, str):
         return {on: None}
@@ -112,8 +110,6 @@ def matrix_var(expr):
     m = re.search(r"\$\{\{\s*matrix\.([A-Za-z_][A-Za-z0-9_-]*)\s*\}\}", str(expr))
     return m.group(1) if m else None
 
-
-# ---- main.yaml ---------------------------------------------------------------
 
 def t_main_exists():
     wf = load_main()
@@ -167,7 +163,6 @@ def t_build_matrix_is_modules():
     if var is None:
         return False, "with.context_path does not use a matrix value"
     if isinstance(matrix, str):
-        # Computed by another job: ${{ fromJSON(needs.<job>.outputs.<x>) }}.
         m = re.search(r"needs\.([A-Za-z0-9_-]+)\.outputs", matrix)
         if not m:
             return False, "matrix %r is neither a list nor needs.<job>.outputs" % matrix
@@ -237,8 +232,6 @@ def t_gate_steps():
         errs.append("gate does not run `just lint`")
     return not errs, "; ".join(errs)
 
-
-# ---- repo files --------------------------------------------------------------
 
 def t_base_version():
     with open(".base/.version", encoding="utf-8") as f:
@@ -444,8 +437,6 @@ def t_lint_runs_comment_check():
 def t_test_runs_comment_check_selftest():
     return runs_in_docker("test", "tests/ci/comment_check_test.py")
 
-
-# ---- module Dockerfiles --------------------------------------------------------
 
 def stages(text):
     """[(base, name)] of every `FROM <base> AS <name>`; ARG defaults before

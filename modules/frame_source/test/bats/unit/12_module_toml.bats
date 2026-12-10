@@ -1,22 +1,4 @@
 #!/usr/bin/env bats
-# vision_preprocess#1 (R1): module.toml declares frame_source's ports for
-# the scheduler (pipeline_scheduler#2 module contract, doc/contract.md
-# section 2; D32).
-#
-# Interface under test (ros_layer_plan.md, set by the repo lead):
-#   module.toml at the module root
-#     [module] name = "frame_source"
-#     inputs:  color (sensor_msgs/msg/Image), depth (sensor_msgs/msg/Image),
-#              camera_info (sensor_msgs/msg/CameraInfo)
-#     outputs: frame (vision_interfaces/msg/Frame)
-#     no [request_params]
-# Port names are the node's ~/input/<port> and ~/output/<port>; the node
-# side is checked with the node integration (R3), not here.
-#
-# test/lib/module_toml_check.py applies the contract's parse rules; its own
-# cases run on test/fixtures/module_toml/ first, so a pass on module.toml
-# is not a checker that accepts everything.
-
 setup() {
   load test_helper
   CHECK="${RS_SRC}/test/lib/module_toml_check.py"
@@ -30,7 +12,6 @@ check() {
   echo "${output}"
 }
 
-# spec_field <python expression on s (= parsed spec)>: prints its value.
 spec_field() {
   python3 -I "${CHECK}" "${MODULE_TOML}" | python3 -c '
 import json, sys
@@ -38,8 +19,6 @@ s = json.load(sys.stdin)
 print(json.dumps(eval(sys.argv[1]), sort_keys=True))
 ' "$1"
 }
-
-# --- the checker itself (contract rules) ---------------------------------------
 
 @test "checker: a valid module.toml passes" {
   check "${MF}/ok.toml"
@@ -84,8 +63,6 @@ print(json.dumps(eval(sys.argv[1]), sort_keys=True))
   check "${MF}/does_not_exist.toml"
   [ "${status}" -eq 2 ]
 }
-
-# --- frame_source's module.toml ------------------------------------------------
 
 @test "module.toml exists at the module root" {
   [ -f "${MODULE_TOML}" ] || { echo "missing ${MODULE_TOML}"; false; }

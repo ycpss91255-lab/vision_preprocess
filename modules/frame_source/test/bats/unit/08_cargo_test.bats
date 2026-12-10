@@ -1,11 +1,4 @@
 #!/usr/bin/env bats
-# The workspace's Rust tests (cargo test) run in the gate: `just test` runs
-# this suite in the devel-test image. Offline (CARGO_NET_OFFLINE, crates
-# pre-fetched in the image), on the writable staged copy of the repo.
-#
-# Besides exit 0, the frame_source_ros library's unit tests must actually have run:
-# a passing `cargo test` that ran 0 tests of frame_source_ros would hide them.
-
 setup_file() {
   load test_helper
   local src rc=0
@@ -28,8 +21,6 @@ setup() {
 }
 
 @test "cargo test ran frame_source_ros library unit tests (more than 0 passed)" {
-  # The "test result" line that follows the frame_source_ros lib test binary
-  # (Running unittests src/lib.rs (.../deps/frame_source_ros-<hash>)).
   local passed
   passed="$(awk '
     /^ *Running / { cur = ($0 ~ /unittests src\/lib\.rs/ && $0 ~ /\/frame_source_ros-[0-9a-f]+\)/) }
