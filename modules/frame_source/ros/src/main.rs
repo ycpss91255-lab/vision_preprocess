@@ -12,6 +12,7 @@ use ros_env::vision_interfaces::msg::Frame;
 const NODE_NAME: &str = "frame_source";
 const TOLERANCE_PARAM: &str = "tolerance_ns";
 const BUFFER_SIZE_PARAM: &str = "buffer_size";
+const MAX_AGE_PARAM: &str = "max_age_ns";
 
 fn main() -> ExitCode {
     match run() {
@@ -34,9 +35,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     let tolerance = mandatory_int(&node, TOLERANCE_PARAM)?;
     let buffer_size = mandatory_int(&node, BUFFER_SIZE_PARAM)?;
+    let max_age = mandatory_int(&node, MAX_AGE_PARAM)?;
     let config = Config {
         tolerance_ns: at_least(TOLERANCE_PARAM, tolerance.get(), 0)?,
         buffer_size: at_least(BUFFER_SIZE_PARAM, buffer_size.get(), 1)?,
+        max_age_ns: at_least(MAX_AGE_PARAM, max_age.get(), 0)?,
     };
     let hooks = Arc::new(Mutex::new(
         Hooks::new(config).map_err(|e| format!("parameter '{BUFFER_SIZE_PARAM}': {e}"))?,
@@ -84,8 +87,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     {
         let hooks = Arc::clone(&hooks);
         let publisher = Arc::clone(&publisher);
+        let clock = node.get_clock();
         step.on_command(move |req: StepRequest| {
-            let result = lock(&hooks).on_once(req.request_id());
+            let result = lock(&hooks).on_once(req.request_id(), clock.now().nsec);
             match result {
                 Ok(frame) => match publisher.publish(frame) {
                     Ok(()) => req.done(),
