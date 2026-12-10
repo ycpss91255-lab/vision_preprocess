@@ -1,26 +1,4 @@
 #!/usr/bin/env bats
-# Parameter layers and QoS of the node frame_source (template node-spec,
-# "參數分層" and "QoS"), on its ports input.color, input.depth,
-# input.camera_info and output.frame.
-#
-# Parameter layers, later wins: repo param file < deployment param file <
-# ROS param at start (-p). launch/frame_source.launch.xml takes the deployment
-# param file as the launch argument DEPLOY_ARG (default empty = none); when
-# given, it is loaded after the repo param file. The layers are observed on
-# the topic parameters topics.<dir>.<port>.
-#
-# QoS: every endpoint's QoS comes from the parameters
-# qos.<dir>.<port>.{reliability,durability,history,depth}, one set per port;
-# their defaults live in the repo param file only (no default in code). The
-# schema requires them and restricts their values. `ros2 topic info -v` shows
-# a remote endpoint's reliability and durability; history and depth show as
-# UNKNOWN there, so those two are checked through the param file, the schema
-# and the mandatory-parameter tests only.
-#
-# Install: only the top-level config/*.param.yaml files go to
-# share/frame_source_ros/config/; node_helper.bash plants a base component dir
-# (config/shell/) and a stray top-level file in the build copy.
-
 DEPLOY_ARG=deploy_param_file
 QOS_KEYS=(reliability durability history depth)
 
@@ -43,7 +21,6 @@ teardown() {
   node_teardown
 }
 
-# The other value of a two-valued QoS policy.
 flip() {
   case "$1" in
     reliable) echo best_effort ;;
@@ -54,8 +31,6 @@ flip() {
   esac
 }
 
-# expect_qos <port> <reliability> <durability> (param spelling): the node's
-# endpoint of <port> on its repo-file topic has that QoS.
 expect_qos() {
   local got want
   got="$(endpoint_info "${PORT_TOPIC[$1]}" "$(port_kind "$1")")" || return 1
@@ -65,23 +40,18 @@ expect_qos() {
   [ "${got}" = "${want}" ]
 }
 
-# repo_qos <port> <key>: the repo param file's qos.<port>.<key>.
 repo_qos() {
   param_get "${REPO_CONFIG}" "qos.$1.$2"
 }
 
-# schema_check <param file>: run param_schema.sh against the repo schema.
 schema_check() {
   run "${PS}" "$1" "${SCHEMA}"
   echo "exit=${status}"
   echo "${output}"
 }
 
-# --- parameter layers ----------------------------------------------------------
-
 @test "launch with deploy_param_file: the deployment file's topic wins over the repo file" {
   local deploy="${BATS_TEST_TMPDIR}/deploy.param.yaml"
-  # Only one topic: every other parameter must still come from the repo file.
   cat >"${deploy}" <<'YAML'
 /**:
   ros__parameters:
@@ -130,8 +100,6 @@ YAML
   [ "${PUBS}" = /cli/frame ]
 }
 
-# --- topics: param file ---------------------------------------------------------
-
 @test "repo param file sets topics.<dir>.<port> to ~/<dir>/<port> for every port" {
   local port v
   for port in "${PORTS[@]}"; do
@@ -152,8 +120,6 @@ YAML
     grep -q "${port#*.}" <<<"${output}" || { echo "does not name ${port}"; return 1; }
   done
 }
-
-# --- QoS: param file and schema -------------------------------------------------
 
 @test "repo param file sets qos.<dir>.<port>.{reliability,durability,history,depth} for every port" {
   local port key v
@@ -221,8 +187,6 @@ YAML
   done
 }
 
-# --- QoS: running node ----------------------------------------------------------
-
 @test "every endpoint's QoS matches the repo param file (topic info -v)" {
   start_run --params-file "$(repo_params)"
   local port
@@ -286,8 +250,6 @@ YAML
   exited_by_itself
   grep -qF 'qos.output.frame.reliability' <<<"${output}"
 }
-
-# --- install: only top-level config/*.param.yaml -------------------------------
 
 @test "share/frame_source_ros/config holds exactly the top-level config/*.param.yaml files" {
   require_build

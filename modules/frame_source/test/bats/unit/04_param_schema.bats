@@ -1,21 +1,4 @@
 #!/usr/bin/env bats
-# Issue #2 acceptance: "參數檔能通過 schema 驗證", run in the CI gate.
-#
-# Interface under test (set by repo lead):
-#   script/lint/param_schema.sh <param.yaml> <schema.json>
-#     pass -> exit 0
-#     fail -> exit 1, prints the path of each violating field
-#     missing file / unparsable YAML or JSON -> exit 2
-#   script/lint/param_schema.sh --repo <dir>
-#     validates every <dir>/config/<node>.param.yaml against
-#     <dir>/schema/<node>.schema.json; a missing schema is a failure (exit 1).
-#
-# Schema format: Autoware style (draft-07; top level "/**" ->
-# "ros__parameters" -> $ref "#/definitions/<node>"), as in the 參數 section
-# of doc/node-spec.md, plus top-level "additionalProperties": false so the
-# schema (not the tool) rejects top-level keys other than "/**".
-# Fixtures: test/fixtures/param_schema/.
-
 setup() {
   load test_helper
   PS="${RS_SRC}/script/lint/param_schema.sh"
@@ -23,7 +6,6 @@ setup() {
   SCHEMA="${PF}/demo_node.schema.json"
 }
 
-# Run the tool on <param.yaml> against the fixture schema.
 check() {
   run "${PS}" "${PF}/$1" "${2:-${SCHEMA}}"
   echo "exit=${status}"
@@ -34,8 +16,6 @@ check() {
   [ -f "${PS}" ] || { echo "missing ${PS}"; false; }
   [ -x "${PS}" ] || { echo "not executable: ${PS}"; false; }
 }
-
-# --- single file mode --------------------------------------------------------
 
 @test "valid param file passes (exit 0)" {
   check valid.param.yaml
@@ -98,8 +78,6 @@ check() {
   check valid.param.yaml "${PF}/does_not_exist.schema.json"
   [ "${status}" -eq 2 ]
 }
-
-# --- --repo mode ---------------------------------------------------------------
 
 @test "--repo: every param file matches its schema (exit 0)" {
   run "${PS}" --repo "${PF}/repo_ok"

@@ -1,7 +1,4 @@
 #!/usr/bin/env bats
-# Issue #1 (first slice): the `ros` crate is the rclrs wrapper and it
-# compiles in the image (ROS 2 Humble + Rust + rclrs).
-
 setup() {
   load test_helper
 }

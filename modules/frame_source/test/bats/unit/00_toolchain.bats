@@ -1,8 +1,4 @@
 #!/usr/bin/env bats
-# Issue #1 (first slice): the image is ROS 2 Humble with a Rust toolchain.
-# Also the harness sanity check: if these fail, a RED result in the other
-# unit specs says nothing about the crates.
-
 setup() {
   load test_helper
 }

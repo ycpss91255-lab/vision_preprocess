@@ -1,9 +1,4 @@
 #!/usr/bin/env bats
-# Issue #1 (first slice): Cargo workspace with a `core` crate (pure Rust)
-# and a `ros` crate (rclrs wrapper). Acceptance gate: `core` does not
-# depend on rclrs -- checked over the whole transitive tree, not only its
-# Cargo.toml, so a ROS crate pulled in indirectly also fails.
-
 setup() {
   load test_helper
 }

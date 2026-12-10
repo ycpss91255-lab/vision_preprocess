@@ -1,29 +1,4 @@
 #!/usr/bin/env bats
-# vision_preprocess#1 (R3): the node frame_source, end to end (structure
-# from the ros_node-rs template).
-#
-# Structure under test (ros_layer_plan.md, set by the repo lead):
-#   - node `frame_source`: the bin target of the ros crate (ros/src/main.rs,
-#     Cargo package frame_source_ros). It subscribes ~/input/color and
-#     ~/input/depth (sensor_msgs/msg/Image) and ~/input/camera_info
-#     (sensor_msgs/msg/CameraInfo), and publishes ~/output/frame
-#     (vision_interfaces/msg/Frame). Frames go out on a scheduler command
-#     (ONCE / CONTINUOUS), which needs the integration package
-#     (pipeline_scheduler#2); until then only the endpoints are checked here
-#     and the frame logic in ros/tests/hooks.rs.
-#   - tolerance_ns and buffer_size are mandatory parameters (no default in
-#     code); a missing or invalid one stops the node at start, naming it.
-#   - ROS package frame_source_ros: ros/package.xml, built with colcon
-#     (colcon-ros-cargo), runnable as `ros2 run frame_source_ros frame_source`.
-#   - config/frame_source.param.yaml, schema/frame_source.schema.json and
-#     launch/frame_source.launch.xml live at the repo root and are installed to
-#     share/frame_source_ros/{config,schema,launch}/ (how is up to the
-#     implementation; only the result is checked).
-#
-# Build, node start/stop and topic helpers: node_helper.bash (the repo is
-# colcon-built once per container run from a writable copy; each node test
-# has its own ROS_DOMAIN_ID and stops the node in teardown).
-
 setup_file() {
   load test_helper
   load node_helper
@@ -39,8 +14,6 @@ setup() {
 teardown() {
   node_teardown
 }
-
-# --- build and install -------------------------------------------------------
 
 @test "colcon builds the repo: ROS package frame_source_ros with executable frame_source" {
   require_build
@@ -83,8 +56,6 @@ sys.exit("no package frame_source_ros")
   done
 }
 
-# --- running node ------------------------------------------------------------
-
 @test "ros2 launch (namespace /t): /t/frame_source subscribes color, depth, camera_info and publishes frame" {
   start_launch
   wait_for_endpoints
@@ -109,7 +80,6 @@ sys.exit("no package frame_source_ros")
   require_build
   local params names
   params="$(repo_params)"
-  # Every parameter the repo file sets (dotted names); the log must name one.
   names="$(python3 -c '
 import sys, yaml
 def walk(d, pre):
@@ -126,8 +96,6 @@ for n in walk(yaml.safe_load(open(sys.argv[1]))["/**"]["ros__parameters"], ""):
   grep -qFf <(printf '%s\n' "${names}") <<<"${output}" ||
     { echo "log names none of: ${names}"; false; }
 }
-
-# --- tolerance_ns / buffer_size at start ---------------------------------------
 
 @test "a param file without tolerance_ns: node fails naming it" {
   require_build
@@ -176,8 +144,6 @@ for n in walk(yaml.safe_load(open(sys.argv[1]))["/**"]["ros__parameters"], ""):
   wait_for_endpoints
 }
 
-# --- template example removed ----------------------------------------------------
-
 @test "the node has no template example parameter processing.prefix" {
   start_run --params-file "$(repo_params)"
   wait_for_endpoints
@@ -188,10 +154,6 @@ for n in walk(yaml.safe_load(open(sys.argv[1]))["/**"]["ros__parameters"], ""):
   if grep -q processing <<<"${output}"; then echo "has processing.*"; false; fi
   if grep -qE '\.data$' <<<"${output}"; then echo "has a data port parameter"; false; fi
 }
-
-# --- repo param file vs schema (gate) -----------------------------------------
-# In this suite, not test/bats/repo: param_schema.sh needs PyYAML and
-# jsonschema, which the devel-test image has and the test-tools image lacks.
 
 @test "repo root has config/frame_source.param.yaml and schema/frame_source.schema.json" {
   [ -f "${RS_SRC}/config/frame_source.param.yaml" ] || { echo "missing config/frame_source.param.yaml"; false; }

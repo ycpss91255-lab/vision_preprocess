@@ -100,6 +100,37 @@ DIRTY = [
      "modules/frame_source/test/fixtures/param_lint_extra/x.rs", 2),
     ("rust comment in a param_lint directory of another module",
      {"modules/m/test/fixtures/param_lint/x.rs": "fn a() {}\n// note\n"}, "modules/m/test/fixtures/param_lint/x.rs", 2),
+    ("sh full line", {"s/a.sh": "#!/bin/sh\necho hi\n# note\n"}, "s/a.sh", 3),
+    ("sh indented in a function", {"s/b.sh": "f() {\n  # note\n  true\n}\n"}, "s/b.sh", 2),
+    ("sh trailing", {"s/c.sh": "echo hi # note\n"}, "s/c.sh", 1),
+    ("sh trailing after a string with #", {"s/d.sh": "echo \"a # b\" 'c # d' # note\n"}, "s/d.sh", 1),
+    ("sh trailing after $# and ${#x}", {"s/e.sh": "[ \"$#\" -eq ${#x} ] # note\n"}, "s/e.sh", 1),
+    ("sh trailing after ${x#y} and ${x##*/}", {"s/f.sh": "y=${x#*.} z=${x##*/} # note\n"}, "s/f.sh", 1),
+    ("sh after a heredoc ends", {"s/g.sh": "cat <<EOF\nx # y\nEOF\n# note\n"}, "s/g.sh", 4),
+    ("sh after a quoted heredoc ends", {"s/h.sh": "cat <<'EOF'\n# y\nEOF\necho hi # note\n"}, "s/h.sh", 4),
+    ("sh after a multi-line single-quoted string", {"s/i.sh": "awk '\n  { print }\n' f # note\n"}, "s/i.sh", 3),
+    ("sh #! after the first line", {"s/j.sh": "#!/bin/sh\n#! note\ntrue\n"}, "s/j.sh", 2),
+    ("sh shellcheck directive with trailing text",
+     {"s/k.sh": "#!/bin/sh\n# shellcheck disable=SC2016 # awk, not shell\nawk '{ print $1 }' f\n"}, "s/k.sh", 2),
+    ("sh text that only mentions shellcheck", {"s/l.sh": "# shellcheck is noisy here\ntrue\n"}, "s/l.sh", 1),
+    ("sh trailing comment shaped like SPDX", {"s/m.sh": "true # SPDX-License-Identifier: MIT\n"}, "s/m.sh", 1),
+    ("bash full line", {"s/n.bash": "x=1\n# note\n"}, "s/n.bash", 2),
+    ("bash trailing in a function", {"s/o.bash": "f() {\n  local a=1 # note\n}\n"}, "s/o.bash", 2),
+    ("sh after $() with nested quotes inside a string", {"s/p.sh": "x=\"$(echo \"it's\")\"\n# note\n"}, "s/p.sh", 2),
+    ("sh after an arithmetic shift by a variable", {"s/q.sh": "echo $((a<<b))\n# note\n"}, "s/q.sh", 2),
+    ("sh after an (( )) shift by a variable", {"s/r.sh": "(( x << n ))\n# note\n"}, "s/r.sh", 2),
+    ("sh after a heredoc whose word has -", {"s/s.sh": "cat <<END-X\nbody\nEND-X\n# note\n"}, "s/s.sh", 4),
+    ("bats full line in a test", {"t/a.bats": "#!/usr/bin/env bats\n\n@test \"x\" {\n  # note\n  run true\n}\n"},
+     "t/a.bats", 4),
+    ("bats trailing after a test name with #", {"t/b.bats": "@test \"a # b\" { # note\n  true\n}\n"}, "t/b.bats", 1),
+    ("bats above a test", {"t/c.bats": "load helper\n\n# note\n@test \"x\" {\n  true\n}\n"}, "t/c.bats", 3),
+    ("py full line", {"p/a.py": "#!/usr/bin/env python3\nimport os\n# note\n"}, "p/a.py", 3),
+    ("py indented", {"p/b.py": "def f():\n    # note\n    return 1\n"}, "p/b.py", 2),
+    ("py trailing", {"p/c.py": "x = 1  # note\n"}, "p/c.py", 1),
+    ("py trailing after a string with #", {"p/d.py": "x = \"a # b\" + 'c # d'  # note\n"}, "p/d.py", 1),
+    ("py trailing after an escaped quote", {"p/e.py": "x = \"say \\\" # here\"  # note\n"}, "p/e.py", 1),
+    ("py after a triple-quoted string ends", {"p/f.py": "x = \"\"\"\n# inside\n\"\"\"  # note\n"}, "p/f.py", 3),
+    ("py #! after the first line", {"p/g.py": "import os\n#! note\n"}, "p/g.py", 2),
 ]
 
 CLEAN = {
@@ -206,6 +237,87 @@ CLEAN = {
         "      - uses: actions/setup-python@" + SHA + " # v5\n"
         "      - uses: actions/cache@" + SHA + " # v4.2.2\n"
     ),
+    "s/a.sh": (
+        "#!/bin/sh\n"
+        "# SPDX-License-Identifier: Apache-2.0\n"
+        "# shellcheck disable=SC2016\n"
+        "if [ \"$#\" -eq 0 ]; then\n"
+        "  n=${#x}\n"
+        "  # shellcheck disable=SC2086,SC2034\n"
+        "  echo $n\n"
+        "fi\n"
+        "echo \"a # b\" 'c # d' a#b \\# x\n"
+        "url=https://example.com/#x\n"
+        "y=${p#*.} z=${p##*/} w=${p%#*}\n"
+        "case $y in *#*) true ;; esac\n"
+        "grep '^ *#' f\n"
+        "cat <<EOF\n"
+        "# inside a heredoc ${y#a}\n"
+        "EOF\n"
+        "cat <<'YAML'\n"
+        "# inside a quoted heredoc\n"
+        "YAML\n"
+        "cat <<-EOF\n"
+        "\t# inside a tab heredoc\n"
+        "\tEOF\n"
+        "awk '\n"
+        "# inside a multi-line string\n"
+        "{ print }\n"
+        "' f\n"
+        "echo \"first\n"
+        "# second\"\n"
+        "grep -q x <<<\"# here\"\n"
+    ),
+    "s/b.bash": (
+        "#!/usr/bin/env bash\n"
+        "# shellcheck source=./lib.bash\n"
+        "# shellcheck shell=bash\n"
+        "f() {\n"
+        "  local s=\"${1#*.}\"\n"
+        "  echo \"${#s}\" $'a # b'\n"
+        "}\n"
+    ),
+    "s/c.sh": (
+        "echo \"$(echo \"a # b\")\" \"`echo \"c # d\"`\"\n"
+        "echo ${y:- #z} \"${y:-a #b}\"\n"
+        "[[ $x == a\\ #b ]]\n"
+        "cat <<'EOF.txt'\n"
+        "# inside a heredoc whose word has .\n"
+        "EOF.txt\n"
+    ),
+    "t/a.bats": (
+        "#!/usr/bin/env bats\n"
+        "\n"
+        "load helper\n"
+        "\n"
+        "@test \"name with # inside\" {\n"
+        "  run echo \"#x\"\n"
+        "  [ \"$output\" = '#x' ]\n"
+        "  [ \"$#\" -eq 0 ]\n"
+        "}\n"
+    ),
+    "p/a.py": (
+        "#!/usr/bin/env python3\n"
+        "# SPDX-License-Identifier: Apache-2.0\n"
+        "import re\n"
+        "\n"
+        "A = \"#x\"\n"
+        "B = 'y # z'\n"
+        "C = \"\"\"\n"
+        "# inside a docstring\n"
+        "\"\"\"\n"
+        "D = '''\n"
+        "# also inside\n"
+        "'''\n"
+        "E = re.compile(r\"^\\s*#\")\n"
+        "F = f\"{A}#{B}\"\n"
+        "G = \"say \\\" # still a string\"\n"
+        "\n"
+        "\n"
+        "def f():\n"
+        "    \"\"\"doc # x\"\"\"\n"
+        "    return \"\"\"a # b\"\"\"\n"
+    ),
 }
 
 VENDORED = {
@@ -215,6 +327,9 @@ VENDORED = {
     ".base/sub/p.xml": "<a><!-- vendored --></a>\n",
     ".base/c.toml": "# vendored note\n",
     ".base/src/v.rs": "// vendored note\nfn v() {}\n",
+    ".base/s/a.sh": "# vendored note\ntrue\n",
+    ".base/t/a.bats": "# vendored note\n",
+    ".base/p/a.py": "# vendored note\n",
 }
 
 PARAM_LINT_FIXTURES = {
@@ -233,6 +348,8 @@ BUILD_OUTPUT = {
     ".git/c.yaml": "# git data\n",
     ".git/modules/x/justfile": "# git data\n",
     "modules/m/target/debug/build/out.rs": "// build output\n",
+    ".git/hooks/pre-commit.sh": "# git data\n",
+    "modules/m/target/b.py": "# build output\n",
 }
 
 results = []
@@ -325,7 +442,7 @@ CHECKS = [("checker tests/ci/comment_check.py exists", t_checker_exists)]
 CHECKS += [("dirty fixture fails, lists file:line: " + d, dirty_case(fx, rel, line)) for d, fx, rel, line in DIRTY]
 CHECKS += [
     ("dirty fixtures together: every file:line listed", t_all_dirty_listed),
-    ("clean fixture passes (strings with # or //, char and raw string literals, lifetimes, shebang, # syntax=, SPDX, hadolint, sha-pinned uses # vN)", t_clean_passes),
+    ("clean fixture passes (strings with # or //, char and raw string literals, lifetimes, heredocs with #, $#, ${#x}, ${x#y}, shebang, # syntax=, SPDX, hadolint, shellcheck, sha-pinned uses # vN)", t_clean_passes),
     ("comments under .base/ are skipped", t_vendored_skipped),
     ("comments under .git/ and any target/ are skipped", t_build_output_and_git_skipped),
     ("comments in .rs under modules/frame_source/test/fixtures/param_lint/ are skipped", t_param_lint_fixtures_skipped),

@@ -1,17 +1,4 @@
 #!/usr/bin/env bats
-# vision_preprocess#1 (R5): parameters of the scheduler integration package
-# (pipeline_scheduler v0.1.1 doc/contract.md 5.1), in the param file and the
-# schema. StepNode reads four mandatory parameters (no default in code, D50):
-#   scheduler.step            string, the node's step name (non-empty)
-#   scheduler.node            string, the scheduler's absolute node name
-#   scheduler.wiring.enabled  bool, whether wiring layer 4 applies
-#   scheduler.input_buffer    integer > 0, request_ids kept per paired port
-# The repo param file gives each a value (a deployment param file overrides
-# step / node); the schema requires them and restricts their types.
-#
-# Each schema case writes a modified copy of the repo param file to
-# BATS_TEST_TMPDIR and validates it with script/lint/param_schema.sh.
-
 setup() {
   load test_helper
   PS="${RS_SRC}/script/lint/param_schema.sh"
@@ -19,8 +6,6 @@ setup() {
   SCHEMA="${RS_SRC}/schema/frame_source.schema.json"
 }
 
-# param_value <dotted.name>: the value under ros__parameters in the repo
-# param file as JSON (exit 1 if absent).
 param_value() {
   python3 -c '
 import json, sys, yaml
@@ -33,8 +18,6 @@ print(json.dumps(v))
 ' "${CONFIG}" "$1"
 }
 
-# variant <python statement on p (= ros__parameters)>: writes the repo param
-# file changed by the statement to ${VARIANT}.
 variant() {
   VARIANT="${BATS_TEST_TMPDIR}/variant.param.yaml"
   python3 -c '
@@ -46,8 +29,6 @@ yaml.safe_dump(doc, open(sys.argv[2], "w"))
 ' "${CONFIG}" "${VARIANT}" "$1"
 }
 
-# rejected <word> <python statement>: the schema rejects the variant (exit
-# 1) and the output names <word>.
 rejected() {
   variant "$2"
   run "${PS}" "${VARIANT}" "${SCHEMA}"
@@ -57,7 +38,6 @@ rejected() {
   grep -q "$1" <<<"${output}"
 }
 
-# accepted <python statement>: the schema accepts the variant (exit 0).
 accepted() {
   variant "$1"
   run "${PS}" "${VARIANT}" "${SCHEMA}"
@@ -65,8 +45,6 @@ accepted() {
   echo "${output}"
   [ "${status}" -eq 0 ]
 }
-
-# --- param file ----------------------------------------------------------------
 
 @test "param file sets scheduler.step to a non-empty string" {
   run param_value scheduler.step
@@ -105,8 +83,6 @@ accepted() {
   [ "${status}" -eq 0 ]
 }
 
-# --- schema: required ----------------------------------------------------------
-
 @test "schema rejects a param file without scheduler.step" {
   param_value scheduler.step
   rejected step 'p["scheduler"].pop("step")'
@@ -131,8 +107,6 @@ accepted() {
   param_value scheduler
   rejected scheduler 'p.pop("scheduler")'
 }
-
-# --- schema: types and ranges ----------------------------------------------------
 
 @test "schema rejects an empty or non-string scheduler.step" {
   param_value scheduler.step
