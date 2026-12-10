@@ -43,6 +43,8 @@ port 與 `module.toml` 一致；topic 名稱由參數 `topics.<dir>.<port>` 決�
 | `CONTINUOUS(r)` | 回報 `STARTED`；之後每湊出新的一組就發布一則 `Frame`，`request_id` 都是 `r`（啟動持續模式的請求編號，G6） |
 | `STOP` | 停止持續模式、回報 `DONE`；之後不再發布 |
 
+CONTINUOUS 只發布 color 時間戳比上次發布更新的組；晚到、比上次發布舊但差距在 `tolerance_ns` 以內（含相等）的組丟棄。若配成的一組 color 時間戳比上次發布的倒退超過 `tolerance_ns`（rosbag 循環播放、sim time 重設、相機重啟），視為時間基準重置：清空三路緩衝、發布這一組並以它為新基準，記一則 warn log（含上次與這次的 color 時間戳），不另外回報 `StepStatus`。
+
 `FAILED` 的 `detail`：
 
 | 原因 | detail |
