@@ -16,32 +16,32 @@ impl Hooks {
 
     pub fn on_color(&mut self, msg: Image) -> Option<Frame> {
         let stamp = stamp_ns(&msg.header.stamp);
-        self.source
-            .push_color(Stamped {
-                stamp_ns: stamp,
-                data: msg,
-            })
-            .map(to_msg)
+        let frame = self.source.push_color(Stamped {
+            stamp_ns: stamp,
+            data: msg,
+        });
+        self.report_backstep();
+        frame.map(to_msg)
     }
 
     pub fn on_depth(&mut self, msg: Image) -> Option<Frame> {
         let stamp = stamp_ns(&msg.header.stamp);
-        self.source
-            .push_depth(Stamped {
-                stamp_ns: stamp,
-                data: msg,
-            })
-            .map(to_msg)
+        let frame = self.source.push_depth(Stamped {
+            stamp_ns: stamp,
+            data: msg,
+        });
+        self.report_backstep();
+        frame.map(to_msg)
     }
 
     pub fn on_camera_info(&mut self, msg: CameraInfo) -> Option<Frame> {
         let stamp = stamp_ns(&msg.header.stamp);
-        self.source
-            .push_camera_info(Stamped {
-                stamp_ns: stamp,
-                data: msg,
-            })
-            .map(to_msg)
+        let frame = self.source.push_camera_info(Stamped {
+            stamp_ns: stamp,
+            data: msg,
+        });
+        self.report_backstep();
+        frame.map(to_msg)
     }
 
     pub fn on_once(&mut self, request_id: &str) -> Result<Frame, String> {
@@ -57,6 +57,16 @@ impl Hooks {
 
     pub fn on_continuous_stop(&mut self) {
         self.source.stop();
+    }
+
+    fn report_backstep(&mut self) {
+        if let Some(b) = self.source.take_backstep() {
+            log::warn!(
+                "color timestamp stepped back from {} ns to {} ns; CONTINUOUS base reset",
+                b.previous_ns,
+                b.current_ns
+            );
+        }
     }
 }
 
