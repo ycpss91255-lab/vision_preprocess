@@ -1,6 +1,8 @@
+import io
 import os
 import re
 import sys
+import tokenize
 
 SKIP_DIRS = {".base", ".git", "target"}
 SHEBANG = re.compile(r"#!")
@@ -9,6 +11,8 @@ SPDX = re.compile(r"#\s*SPDX-License-Identifier:")
 HADOLINT = re.compile(r"#\s*hadolint\s+(global\s+)?ignore=[A-Za-z0-9,]+\s*$")
 PINNED_USES = re.compile(r"^\s*(-\s+)?uses:\s+\S+@[0-9a-f]{40}\s+#\s*v\d+(\.\d+)*\s*$")
 BLOCK_SCALAR = re.compile(r"(:|^\s*-|^)\s*[|>][-+0-9]*\s*(#.*)?$")
+SHELLCHECK = re.compile(r"#\s*shellcheck\s+[a-z-]+=\S+(\s+[a-z-]+=\S+)*\s*$")
+HEREDOC = re.compile(r"<<(-?)\s*(['\"]?)\\?([A-Za-z_][A-Za-z0-9_]*)\2")
 
 
 def allowed(line, i, n):
@@ -208,6 +212,62 @@ def scan_rs(lines):
     return found
 
 
+def scan_shell(lines):
+    found = []
+    quote = None
+    heredocs = []
+    for n, line in enumerate(lines, 1):
+        if heredocs and not quote:
+            word, tabs = heredocs[0]
+            if (line.lstrip("\t") if tabs else line) == word:
+                heredocs.pop(0)
+            continue
+        i = 0
+        while i < len(line):
+            c = line[i]
+            if quote:
+                if c == "\\" and quote != "'":
+                    i += 1
+                elif c == quote[-1]:
+                    quote = None
+            elif c == "\\":
+                i += 1
+            elif line.startswith("$'", i):
+                quote = "$'"
+                i += 1
+            elif c in "\"'":
+                quote = c
+            elif line.startswith("<<<", i):
+                i += 3
+                continue
+            elif HEREDOC.match(line, i):
+                m = HEREDOC.match(line, i)
+                heredocs.append((m.group(3), bool(m.group(1))))
+                i = m.end()
+                continue
+            elif c == "#" and (i == 0 or line[i - 1] in " \t;&|()<>"):
+                own = not line[:i].strip()
+                if not (allowed(line, i, n) or (own and SHELLCHECK.match(line, i))):
+                    found.append(n)
+                break
+            i += 1
+    return found
+
+
+def scan_python(lines):
+    found = []
+    tokens = tokenize.generate_tokens(io.StringIO("\n".join(lines)).readline)
+    try:
+        for tok in tokens:
+            if tok.type == tokenize.COMMENT:
+                n, i = tok.start
+                if not allowed(lines[n - 1], i, n):
+                    found.append(n)
+    except (tokenize.TokenError, SyntaxError):
+        pass
+    return found
+
+
 def suffix(*suffixes):
     return lambda rel: rel.endswith(suffixes)
 
@@ -239,6 +299,8 @@ TYPES = [
     (named("Dockerfile"), scan_dockerfile),
     (named("justfile"), scan_justfile),
     (all_of(suffix(".rs"), none_of(under("modules/frame_source/test/fixtures/param_lint/"))), scan_rs),
+    (suffix(".sh", ".bash", ".bats"), scan_shell),
+    (suffix(".py"), scan_python),
 ]
 
 
