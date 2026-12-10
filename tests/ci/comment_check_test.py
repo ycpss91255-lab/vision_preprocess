@@ -55,9 +55,83 @@ DIRTY = [
     ("justfile #! after the first recipe line", {"modules/s/justfile": "build:\n    true\n    #! note\n"},
      "modules/s/justfile", 3),
     ("justfile own-line # syntax=", {"modules/t/justfile": "# syntax=x\nbuild:\n    true\n"}, "modules/t/justfile", 1),
+    ("rust line comment", {"src/a.rs": "fn a() {}\n// note\nfn b() {}\n"}, "src/a.rs", 2),
+    ("rust indented line comment", {"src/b.rs": "fn a() {\n    // note\n    let x = 1;\n}\n"}, "src/b.rs", 2),
+    ("rust trailing line comment", {"src/c.rs": "fn a() {\n    let x = 1; // note\n}\n"}, "src/c.rs", 2),
+    ("rust outer doc comment", {"src/d.rs": "fn a() {}\n/// note\npub fn b() {}\n"}, "src/d.rs", 2),
+    ("rust inner doc comment", {"src/e.rs": "//! note\npub fn a() {}\n"}, "src/e.rs", 1),
+    ("rust four slashes", {"src/f.rs": "fn a() {}\n//// note\n"}, "src/f.rs", 2),
+    ("rust block comment one line", {"src/g.rs": "fn a() {}\n/* note */\nfn b() {}\n"}, "src/g.rs", 2),
+    ("rust block comment multi line", {"src/h.rs": "fn a() {}\n\n/*\n  note\n*/\nfn b() {}\n"}, "src/h.rs", 3),
+    ("rust trailing block comment", {"src/i.rs": "fn a() {\n    let x = 1; /* note */\n}\n"}, "src/i.rs", 2),
+    ("rust inline block comment before code", {"src/j.rs": "fn a() {\n    let x = /* note */ 1;\n}\n"}, "src/j.rs", 2),
+    ("rust outer block doc comment", {"src/k.rs": "/** note */\npub fn a() {}\n"}, "src/k.rs", 1),
+    ("rust inner block doc comment", {"src/l.rs": "fn a() {}\n/*! note\n */\n"}, "src/l.rs", 2),
+    ("rust nested block comment", {"src/m.rs": "fn a() {}\n/* a\n/* b */\nc */\nfn b() {}\n"}, "src/m.rs", 2),
+    ("rust comment after a nested block comment holding a quote", {"src/x.rs": "fn a() {}\n/* a /* b */ \"c */\nfn b() {}\n// note\n"},
+     "src/x.rs", 4),
+    ("rust comment after string with //", {"src/n.rs": "fn a() {\n    let u = \"https://example.com\"; // note\n}\n"},
+     "src/n.rs", 2),
+    ("rust comment after string with escaped quote", {"src/o.rs": "fn a() {\n    let s = \"a \\\" // b\"; // note\n}\n"},
+     "src/o.rs", 2),
+    ("rust comment after char literal of a double quote", {"src/p.rs": "fn a() {\n    let c = '\"'; // note\n}\n"},
+     "src/p.rs", 2),
+    ("rust comment after escaped single quote char", {"src/q.rs": "fn a() {\n    let c = '\\''; // note\n}\n"},
+     "src/q.rs", 2),
+    ("rust comment after lifetime", {"src/r.rs": "fn a<'x>(s: &'x str) -> &'x str {\n    s // note\n}\n"},
+     "src/r.rs", 2),
+    ("rust comment after raw string", {"src/s.rs": "fn a() {\n    let r = r#\"a \" // b\"#; // note\n}\n"},
+     "src/s.rs", 2),
+    ("rust comment after multi-line string", {"src/t.rs": "fn a() {\n    let s = \"x\n// y\n\"; // note\n}\n"},
+     "src/t.rs", 4),
+    ("rust comment after multi-line raw string", {"src/u.rs": "fn a() {\n    let s = r##\"x \"#\n// y\n\"##; /* note */\n}\n"},
+     "src/u.rs", 4),
+    ("rust comment after byte string and byte char", {"src/v.rs": "fn a() {\n    let b = (b\"//\", b'\"'); // note\n}\n"},
+     "src/v.rs", 2),
+    ("rust comment after c raw string ending in a backslash", {"src/y.rs": "fn a() {\n    let s = cr\"\\\"; // note\n    let t = \"x\";\n}\n"},
+     "src/y.rs", 2),
+    ("rust trailing comment shaped like SPDX", {"src/w.rs": "fn a() {} // SPDX-License-Identifier: MIT\n"}, "src/w.rs", 1),
+    ("rust test crate comment", {"modules/m/tests/x.rs": "#[test]\nfn t() {\n    // note\n}\n"},
+     "modules/m/tests/x.rs", 3),
+    ("rust comment in another fixture directory", {"modules/frame_source/test/fixtures/other/x.rs": "fn a() {}\n// note\n"},
+     "modules/frame_source/test/fixtures/other/x.rs", 2),
+    ("rust comment in a sibling directory sharing the param_lint prefix",
+     {"modules/frame_source/test/fixtures/param_lint_extra/x.rs": "fn a() {}\n// note\n"},
+     "modules/frame_source/test/fixtures/param_lint_extra/x.rs", 2),
+    ("rust comment in a param_lint directory of another module",
+     {"modules/m/test/fixtures/param_lint/x.rs": "fn a() {}\n// note\n"}, "modules/m/test/fixtures/param_lint/x.rs", 2),
 ]
 
 CLEAN = {
+    "src/lib.rs": (
+        "// SPDX-License-Identifier: Apache-2.0\n"
+        "#![allow(dead_code)]\n"
+        "pub fn f<'a>(s: &'a str) -> &'static str {\n"
+        "    let url = \"https://example.com/a\";\n"
+        "    let c = '/';\n"
+        "    let q = '\"';\n"
+        "    let e = '\\'';\n"
+        "    let esc = \"say \\\" // here\";\n"
+        "    let blk = \"/* not */\";\n"
+        "    let raw = r\"C:\\//x\";\n"
+        "    let hashed = r#\"a \" // b /* c */\"#;\n"
+        "    let deep = r##\"x \"# // y\"##;\n"
+        "    let bytes = (b\"//\", b'/', br#\"/* z */\"#);\n"
+        "    let cstr = (c\"//\", cr#\"a \" // b /* c */\"#);\n"
+        "    let multi = \"first\n"
+        "// second\n"
+        "/* third */\";\n"
+        "    let raw_multi = r#\"\n"
+        "// inside\n"
+        "\"#;\n"
+        "    let n = 8 / 2;\n"
+        "    let mut m = 8;\n"
+        "    m /= 2;\n"
+        "    let _ = (s, url, c, q, e, esc, blk, raw, hashed, deep, bytes, cstr, multi, raw_multi, n, m);\n"
+        "    \"done\"\n"
+        "}\n"
+    ),
+    "modules/m/tests/t.rs": "#[test]\nfn t() {\n    assert_eq!(\"a//b\".len(), 4);\n}\n",
     "a.yaml": (
         "url: \"https://example.com/a#frag\"\n"
         "single: 'x # y'\n"
@@ -140,6 +214,16 @@ VENDORED = {
     ".base/Dockerfile": "FROM scratch\n# vendored note\n",
     ".base/sub/p.xml": "<a><!-- vendored --></a>\n",
     ".base/c.toml": "# vendored note\n",
+    ".base/src/v.rs": "// vendored note\nfn v() {}\n",
+}
+
+PARAM_LINT_FIXTURES = {
+    "modules/frame_source/test/fixtures/param_lint/violation/after_block_comment.rs": (
+        "/* note */\nnode.declare_parameter(\"a\").default(1);\n"
+    ),
+    "modules/frame_source/test/fixtures/param_lint/clean/in_comments.rs": (
+        "// node.declare_parameter(\"a\").default(1)\n/// doc\n//! inner\n"
+    ),
 }
 
 BUILD_OUTPUT = {
@@ -148,6 +232,7 @@ BUILD_OUTPUT = {
     "modules/m/core/target/Dockerfile": "FROM scratch\n# build output\n",
     ".git/c.yaml": "# git data\n",
     ".git/modules/x/justfile": "# git data\n",
+    "modules/m/target/debug/build/out.rs": "// build output\n",
 }
 
 results = []
@@ -215,6 +300,14 @@ def t_vendored_skipped():
     return rc == 0 and ".base" not in out, "exit %d with comments only under .base/: %s" % (rc, out.strip()[-400:])
 
 
+def t_param_lint_fixtures_skipped():
+    files = dict(CLEAN)
+    files.update(PARAM_LINT_FIXTURES)
+    rc, out = run_on(files)
+    return rc == 0 and "param_lint" not in out, "exit %d with comments only under the param_lint fixtures: %s" % (
+        rc, out.strip()[-400:])
+
+
 def t_build_output_and_git_skipped():
     files = dict(CLEAN)
     files.update(BUILD_OUTPUT)
@@ -232,9 +325,10 @@ CHECKS = [("checker tests/ci/comment_check.py exists", t_checker_exists)]
 CHECKS += [("dirty fixture fails, lists file:line: " + d, dirty_case(fx, rel, line)) for d, fx, rel, line in DIRTY]
 CHECKS += [
     ("dirty fixtures together: every file:line listed", t_all_dirty_listed),
-    ("clean fixture passes (strings with #, shebang, # syntax=, SPDX, hadolint, sha-pinned uses # vN)", t_clean_passes),
+    ("clean fixture passes (strings with # or //, char and raw string literals, lifetimes, shebang, # syntax=, SPDX, hadolint, sha-pinned uses # vN)", t_clean_passes),
     ("comments under .base/ are skipped", t_vendored_skipped),
     ("comments under .git/ and any target/ are skipped", t_build_output_and_git_skipped),
+    ("comments in .rs under modules/frame_source/test/fixtures/param_lint/ are skipped", t_param_lint_fixtures_skipped),
     ("empty tree passes", t_empty_root_passes),
 ]
 

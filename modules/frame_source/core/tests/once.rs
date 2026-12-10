@@ -1,5 +1,3 @@
-//! ONCE-mode behaviour of `FrameSource`, exercised through the public API only.
-
 use frame_source_core::{Config, ConfigError, Failure, FrameSource, Input, Stamped};
 
 type Source = FrameSource<&'static str, &'static str, &'static str>;
@@ -83,7 +81,6 @@ fn once_with_only_depth_missing_fails_with_no_input_listing_only_depth() {
 
 #[test]
 fn once_with_spread_over_tolerance_fails_with_best_spread_and_tolerance_in_failure_and_message() {
-    // color 1000, depth 1450, info 1000 -> spread 450 > tolerance 120
     let mut src = source(120, 4);
     src.push_color(s(1_000, "color-1000"));
     src.push_depth(s(1_450, "depth-1450"));
@@ -122,7 +119,6 @@ fn once_with_no_input_message_names_the_missing_input() {
 
 #[test]
 fn once_with_spread_exactly_equal_to_tolerance_succeeds() {
-    // spread = 1100 - 1000 = 100 == tolerance
     let mut src = source(100, 4);
     src.push_color(s(1_000, "color-1000"));
     src.push_depth(s(1_100, "depth-1100"));
@@ -175,7 +171,7 @@ fn once_falls_back_to_previous_color_when_newest_color_has_no_matching_depth() {
     let mut src = source(10, 4);
     src.push_color(s(100, "color-100"));
     src.push_color(s(200, "color-200"));
-    src.push_depth(s(100, "depth-100")); // no depth near 200
+    src.push_depth(s(100, "depth-100"));
     src.push_camera_info(s(100, "info-100"));
     src.push_camera_info(s(200, "info-200"));
 
@@ -205,10 +201,7 @@ fn once_for_a_given_color_picks_closest_depth_and_camera_info() {
 
 #[test]
 fn buffer_keeps_only_newest_buffer_size_messages_and_drops_oldest() {
-    // Only color-100 can match depth/info at 100 (tolerance 0).
-    // With buffer_size 3 it is still buffered -> success.
     let mut kept = source(0, 3);
-    // With buffer_size 2 it is evicted -> closest remaining is color-200, spread 100.
     let mut evicted = source(0, 2);
     for src in [&mut kept, &mut evicted] {
         src.push_color(s(100, "color-100"));

@@ -1,5 +1,3 @@
-//! CONTINUOUS-mode behaviour of `FrameSource`, exercised through the public API only.
-
 use frame_source_core::{Config, FrameSource, Stamped};
 
 type Source = FrameSource<&'static str, &'static str, &'static str>;
@@ -45,7 +43,6 @@ fn continuous_push_before_set_is_complete_returns_none() {
 
 #[test]
 fn continuous_completing_push_may_be_any_input() {
-    // color arrives last here
     let mut src = source(10);
     src.start_continuous("cont");
 
@@ -65,7 +62,6 @@ fn continuous_does_not_republish_same_set_when_more_depth_or_info_arrives() {
     src.push_depth(s(100, "depth-100"));
     assert!(src.push_camera_info(s(100, "info-100")).is_some());
 
-    // same color stamp, closer/equal or older depth & info: no new set
     assert!(src.push_depth(s(100, "depth-100b")).is_none());
     assert!(src.push_depth(s(95, "depth-95")).is_none());
     assert!(src.push_camera_info(s(100, "info-100b")).is_none());
@@ -80,7 +76,6 @@ fn continuous_does_not_republish_when_older_color_arrives() {
     src.push_depth(s(200, "depth-200"));
     assert!(src.push_camera_info(s(200, "info-200")).is_some());
 
-    // color older than the last published one, even though it matches
     src.push_depth(s(100, "depth-100"));
     src.push_camera_info(s(100, "info-100"));
     assert!(src.push_color(s(100, "color-100")).is_none());
@@ -110,7 +105,6 @@ fn continuous_publishes_newer_color_set_with_same_request_id() {
 
 #[test]
 fn continuous_does_not_publish_set_whose_spread_exceeds_tolerance() {
-    // depth is 400 ns away, tolerance 10
     let mut src = source(10);
     src.start_continuous("cont");
 
@@ -183,7 +177,6 @@ fn once_during_continuous_uses_its_own_id_and_continuous_keeps_its_id() {
     assert_eq!(once.request_id, "req-x");
     assert_eq!(once.stamp_ns, 100);
 
-    // still in CONTINUOUS, CONTINUOUS keeps its own id
     src.push_color(s(200, "color-200"));
     src.push_depth(s(200, "depth-200"));
     let second = src
@@ -191,8 +184,6 @@ fn once_during_continuous_uses_its_own_id_and_continuous_keeps_its_id() {
         .expect("continuous unaffected by once");
     assert_eq!(second.request_id, "cont");
 }
-
-// --- round-3 addendum ---
 
 #[test]
 fn continuous_publishes_when_a_depth_within_tolerance_arrives_after_an_out_of_tolerance_one() {
@@ -213,7 +204,6 @@ fn continuous_publishes_when_a_depth_within_tolerance_arrives_after_an_out_of_to
 
 #[test]
 fn continuous_push_completing_two_sets_at_once_publishes_only_the_newest() {
-    // tolerance 50: info-150 completes both {100,100,150} and {200,200,150}
     let mut src = source(50);
     src.start_continuous("cont");
     src.push_color(s(100, "color-100"));
@@ -229,7 +219,6 @@ fn continuous_push_completing_two_sets_at_once_publishes_only_the_newest() {
     assert_eq!(frame.stamp_ns, 200);
     assert_eq!(frame.color, "color-200");
     assert_eq!(frame.depth, "depth-200");
-    // the older set is never published afterwards
     assert!(src.push_depth(s(99, "depth-99")).is_none());
 }
 

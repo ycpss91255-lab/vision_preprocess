@@ -11,7 +11,7 @@
 
 ## 輸入與輸出
 
-port 與 `module.toml` 一致；topic 名稱由參數 `topics.<dir>.<port>` 決定（預設 `~/<dir>/<port>`）。
+port 與 `module.toml` 一致；topic 名稱由參數 `topics.<dir>.<port>` 決定（預設 `~/<dir>/<port>`）。參數值原樣交給 rcl（由 rcl 展開 `~`），所以 `-r ~/input/<port>:=...` 只在參數維持預設值時生效，`-p` 優先於 `-r`。
 
 | 方向 | port | 型別 | 預設 topic | 說明 |
 |---|---|---|---|---|
@@ -80,6 +80,12 @@ port 與 `module.toml` 一致；topic 名稱由參數 `topics.<dir>.<port>` 決�
 3. ROS param（啟動時 `-p`）
 4. 排程器的接線公告（`Wiring`，只改 port 的 topic；`scheduler.wiring.enabled = false` 時忽略）
 
+rcl 本身在有兩個 `--params-file` 時，後面參數檔的值會蓋過命令列的 `-p`；node 把命令列的 `-p` 規則原樣再交給自己當 node 專屬參數，所以第 3 層一定高於參數檔。帶 node 名稱前綴的 `-p <node>:<name>:=<value>` 對 node 沒有作用。
+
+## log
+
+核心只經 `log` crate 寫 log，node 把它們轉到自己的 ROS logger（rosout）。層級對應：trace、debug → DEBUG，info → INFO，warn → WARN，error → ERROR；印出與否由 ROS logger 的層級（`--log-level`）決定。同一個呼叫位置（檔案與行號）每秒最多轉送一則，不分層級，其餘丟棄。ROS log 記錄的檔案、行號與函式指向轉送處，不是原本寫 log 的地方。
+
 ## 使用方式
 
 建置與測試全部在 Docker 內，在 `modules/frame_source/` 執行：
@@ -108,7 +114,9 @@ launch 檔不設 namespace，由呼叫端（例 `push-ros-namespace`）決定。
 ros2 run frame_source_ros node_ready /vision/frame_source   # 0 就緒、1 未就緒、2 用法錯誤
 ```
 
-就緒檔目錄是 `$ROS_NODE_READY_DIR`（未設時 `/tmp/ros_node_ready`）。
+就緒檔目錄是 `$ROS_NODE_READY_DIR`（未設時 `/tmp/ros_node_ready`）。檔名是 node 全名去掉開頭的 `/`、其餘 `/` 換成 `.`（`/t/frame_source` → `t.frame_source`）；內容是 `<pid> <starttime>`（`/proc/<pid>/stat` 第 22 欄），PID 被別的程序重用時不會算就緒。node 啟動時先刪掉舊的就緒檔（容器重啟留下的不算），參數、endpoint 與核心都準備好後才寫入，正常結束時刪除。
+
+第一個 SIGINT 或 SIGTERM 讓 node 停止 spin、正常結束（刪除就緒檔）；同一種訊號第二次照預設動作處理，卡住的 node 仍可中斷。
 
 ## 相依
 

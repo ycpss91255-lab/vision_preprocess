@@ -1,19 +1,3 @@
-//! frame_source_ros::hooks: what the node hands to the scheduler integration
-//! package (pipeline_scheduler doc/contract.md section 5.1) once it lands:
-//!   on_command(req)      -> hooks.on_once(req.request_id())
-//!                           Ok(frame): publish it, req.done()
-//!                           Err(text): req.failed(text)
-//!   on_continuous start  -> hooks.on_continuous_start(run.request_id)
-//!   on_continuous stop   -> hooks.on_continuous_stop()
-//! and the three input callbacks feed hooks.on_color / on_depth /
-//! on_camera_info, which return a Frame to publish while continuous.
-//!
-//! Frame (vision_interfaces v0.1.0): header.request_id = the request id,
-//! header.stamp = color's header.stamp, header.frame_id = color's
-//! header.frame_id; color / depth / camera_info are the input messages as
-//! received. Failure text = frame_source_core::Failure's Display.
-//! Stamps compare in nanoseconds: sec * 1e9 + nanosec.
-
 use frame_source_core::{Config, ConfigError, Failure, Input};
 use frame_source_ros::hooks::Hooks;
 use ros_env::builtin_interfaces::msg::Time;
@@ -70,14 +54,11 @@ fn info(sec: i32, nanosec: u32) -> CameraInfo {
     }
 }
 
-/// Feeds one message per input; returns what the last call gave.
 fn feed(h: &mut Hooks, c: Image, d: Image, i: CameraInfo) -> Option<Frame> {
     let _ = h.on_color(c);
     let _ = h.on_depth(d);
     h.on_camera_info(i)
 }
-
-// --- construction ------------------------------------------------------------
 
 #[test]
 fn buffer_size_zero_is_rejected() {
@@ -87,8 +68,6 @@ fn buffer_size_zero_is_rejected() {
     });
     assert!(matches!(result, Err(ConfigError::ZeroBufferSize)));
 }
-
-// --- ONCE --------------------------------------------------------------------
 
 #[test]
 fn on_once_returns_a_frame_with_request_id_color_stamp_and_frame_id() {
@@ -122,7 +101,6 @@ fn on_once_stamp_is_the_color_stamp_when_the_others_differ_within_tolerance() {
 
 #[test]
 fn stamps_compare_across_the_second_boundary_in_nanoseconds() {
-    // 4.999999990 s and 5.000000005 s are 15 ns apart.
     let mut h = hooks(20);
     feed(&mut h, color(5, 5), depth(4, 999_999_990), info(5, 0));
     let frame = h.on_once("r1").expect("spread 15 ns <= 20 ns");
@@ -166,8 +144,6 @@ fn on_once_beyond_tolerance_fails_with_spread_and_tolerance() {
     assert_eq!(err, want);
 }
 
-// --- inputs outside continuous mode ------------------------------------------
-
 #[test]
 fn inputs_give_no_frame_before_continuous_starts() {
     let mut h = hooks(1_000);
@@ -175,8 +151,6 @@ fn inputs_give_no_frame_before_continuous_starts() {
     assert!(h.on_depth(depth(5, 0)).is_none());
     assert!(h.on_camera_info(info(5, 0)).is_none());
 }
-
-// --- CONTINUOUS --------------------------------------------------------------
 
 #[test]
 fn after_continuous_start_a_completed_set_gives_a_frame_with_that_request_id() {
@@ -198,7 +172,6 @@ fn continuous_publishes_each_new_set_once() {
     assert!(feed(&mut h, color(5, 0), depth(5, 0), info(5, 0)).is_some());
     let frame = feed(&mut h, color(6, 0), depth(6, 0), info(6, 0)).expect("newer set");
     assert_eq!(frame.header.stamp, time(6, 0));
-    // Only an older camera_info arrives: no new color, nothing to publish.
     assert!(h.on_camera_info(info(6, 0)).is_none());
 }
 
@@ -222,8 +195,6 @@ fn after_continuous_stop_inputs_give_no_frame() {
 
 #[test]
 fn on_once_while_continuous_still_returns_a_frame_with_its_own_id() {
-    // The integration package rejects ONCE during CONTINUOUS before calling
-    // on_command (contract 5.2); the hook itself stays a plain ONCE.
     let mut h = hooks(1_000);
     h.on_continuous_start("c1");
     let _ = feed(&mut h, color(5, 0), depth(5, 0), info(5, 0));

@@ -1,6 +1,3 @@
-//! Matching rules (round-3 contract addendum): whole-set spread, tie-breaks,
-//! best_spread_ns, extreme stamps, per-input eviction, failure messages.
-
 use frame_source_core::{Config, Failure, FrameSource, Input, Stamped};
 
 type Source = FrameSource<&'static str, &'static str, &'static str>;
@@ -27,12 +24,8 @@ fn expect_failure(src: &mut Source) -> Failure {
     }
 }
 
-// --- whole-set spread, not per-input closest ---
-
 #[test]
 fn match_minimises_whole_set_spread_not_each_input_closest_to_color() {
-    // depth -5 is closest to color 0, but {0, -5, 7} spreads 12 > 10;
-    // {0, 6, 7} spreads 7 <= 10.
     let mut src = source(10, 4);
     src.push_color(s(0, "color-0"));
     src.push_depth(s(-5, "depth-m5"));
@@ -45,8 +38,6 @@ fn match_minimises_whole_set_spread_not_each_input_closest_to_color() {
     assert_eq!(frame.depth, "depth-6");
     assert_eq!(frame.camera_info, "info-7");
 }
-
-// --- tie-breaks: the later-buffered message wins ---
 
 #[test]
 fn two_depths_with_same_stamp_pick_the_later_buffered() {
@@ -83,7 +74,6 @@ fn two_colors_with_same_stamp_pick_the_later_buffered() {
 
 #[test]
 fn equally_distant_depths_with_equal_spread_pick_the_later_buffered_990_then_1010() {
-    // {1000, 990, 1000} and {1000, 1010, 1000} both spread 10
     let mut src = source(10, 4);
     src.push_color(s(1_000, "color-1000"));
     src.push_depth(s(990, "depth-990"));
@@ -104,11 +94,8 @@ fn equally_distant_depths_with_equal_spread_pick_the_later_buffered_1010_then_99
     assert_eq!(src.once("req").expect("frame").depth, "depth-990");
 }
 
-// --- best_spread_ns ---
-
 #[test]
 fn best_spread_is_minimum_over_all_colors_when_every_color_exceeds_tolerance() {
-    // depth/info at 120: color 300 -> 180, color 200 -> 80, color 100 -> 20
     let mut src = source(10, 4);
     src.push_color(s(100, "color-100"));
     src.push_color(s(200, "color-200"));
@@ -124,8 +111,6 @@ fn best_spread_is_minimum_over_all_colors_when_every_color_exceeds_tolerance() {
         }
     );
 }
-
-// --- NoInput with two missing ---
 
 #[test]
 fn no_input_with_color_and_camera_info_missing_lists_both_and_names_them() {
@@ -148,11 +133,8 @@ fn no_input_with_color_and_camera_info_missing_lists_both_and_names_them() {
     );
 }
 
-// --- extreme stamps ---
-
 #[test]
 fn negative_stamps_match_within_tolerance() {
-    // {-1000, -1005, -995} spreads 10
     let mut src = source(10, 4);
     src.push_color(s(-1_000, "color-m1000"));
     src.push_depth(s(-1_005, "depth-m1005"));
@@ -181,12 +163,8 @@ fn spread_between_i64_min_and_i64_max_is_u64_max_without_overflow() {
     );
 }
 
-// --- per-input eviction ---
-
 #[test]
 fn depth_buffer_drops_oldest_beyond_buffer_size() {
-    // Only depth-100 matches (tolerance 0). Kept with size 3, evicted with size 2
-    // -> closest remaining depth-200, spread 100.
     let mut kept = source(0, 3);
     let mut evicted = source(0, 2);
     for src in [&mut kept, &mut evicted] {
@@ -240,7 +218,6 @@ fn buffer_size_one_keeps_only_the_latest_message_per_input() {
     src.push_camera_info(s(100, "info-100"));
     assert_eq!(src.once("req").expect("frame").color, "color-100");
 
-    // color-100 replaced by color-200; depth/info still at 100
     src.push_color(s(200, "color-200"));
     assert_eq!(
         expect_failure(&mut src),
@@ -257,8 +234,6 @@ fn buffer_size_one_keeps_only_the_latest_message_per_input() {
     assert_eq!(frame.depth, "depth-200");
     assert_eq!(frame.camera_info, "info-200");
 }
-
-// --- Display text ---
 
 #[test]
 fn tolerance_exceeded_display_text_is_exact() {

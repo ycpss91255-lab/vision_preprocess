@@ -1,6 +1,3 @@
-//! Compile-time API guarantees (round-3 contract addendum). Kept in its own
-//! test target so a missing bound fails only this file's compilation.
-
 use frame_source_core::{Config, ConfigError, Failure, FrameSource, Stamped};
 
 fn assert_send<T: Send>() {}
