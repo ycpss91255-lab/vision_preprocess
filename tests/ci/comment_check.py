@@ -140,7 +140,7 @@ def scan_justfile(lines):
 
 
 RS_SPDX = re.compile(r"//\s*SPDX-License-Identifier:")
-RS_RAW = re.compile(r"b?r(#*)\"")
+RS_RAW = re.compile(r"[bc]?r(#*)\"")
 RS_CHAR = re.compile(r"b?'(\\(x[0-9a-fA-F]{2}|u\{[0-9a-fA-F_]*\}|.)|[^\\'\n])'")
 
 
