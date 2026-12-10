@@ -432,13 +432,14 @@ fn older_sets_without_continuous_report_no_backstep() {
     src.push_camera_info(s(100, "info-100"));
 
     assert_eq!(src.take_backstep(), None);
-    assert_eq!(src.once("r1").expect("matched").stamp_ns, 200);
+    assert_eq!(src.once("r1", NOW_NS).expect("matched").stamp_ns, 200);
 }
 
 fn with_buffer(tolerance_ns: u64, buffer_size: usize) -> Source {
     FrameSource::new(Config {
         tolerance_ns,
         buffer_size,
+        max_age_ns: 0,
     })
     .expect("valid config")
 }
@@ -463,9 +464,11 @@ fn continuous_publishes_do_not_change_once_falling_back_to_an_older_color() {
     running.start_continuous("cont");
     feed_late_depth_then_newer_depths(&mut running);
 
-    let expected = idle.once("r1").expect("older color 100 still matches");
+    let expected = idle
+        .once("r1", NOW_NS)
+        .expect("older color 100 still matches");
     assert_eq!(expected.stamp_ns, 100);
-    assert_eq!(running.once("r1"), Ok(expected));
+    assert_eq!(running.once("r1", NOW_NS), Ok(expected));
     assert_eq!(running.take_backstep(), None);
 }
 
@@ -485,7 +488,7 @@ fn sets_buffered_before_a_publish_do_not_count_as_a_backstep() {
     assert!(src.push_depth(s(201, "depth-201")).is_none());
     assert!(src.push_camera_info(s(201, "info-201")).is_none());
     assert_eq!(src.take_backstep(), None);
-    assert_eq!(src.once("r1").expect("matched").stamp_ns, 200);
+    assert_eq!(src.once("r1", NOW_NS).expect("matched").stamp_ns, 200);
 }
 
 #[test]
