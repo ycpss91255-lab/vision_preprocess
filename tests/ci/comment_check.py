@@ -11,39 +11,43 @@ PINNED_USES = re.compile(r"^\s*(-\s+)?uses:\s+\S+@[0-9a-f]{40}\s+#\s*v\d+(\.\d+)
 BLOCK_SCALAR = re.compile(r"(:|^\s*-|^)\s*[|>][-+0-9]*\s*(#.*)?$")
 
 
-def allowed(comment):
-    return any(p.match(comment) for p in (SHEBANG, SYNTAX, SPDX))
+def allowed(line, i, n):
+    if line[:i].strip():
+        return False
+    return bool(SPDX.match(line, i)) or (n == 1 and i == 0 and bool(SHEBANG.match(line)))
 
 
-def hash_index(line, quote_starts):
-    quote = None
+def hash_index(line, quote_starts, quote=None):
     i = 0
     while i < len(line):
         c = line[i]
         if quote:
             if c == "\\" and quote == '"':
                 i += 1
+            elif c == "'" and quote == "'" and line.startswith("''", i):
+                i += 1
             elif c == quote:
                 quote = None
         elif c in "\"'" and (i == 0 or line[i - 1] in quote_starts):
             quote = c
         elif c == "#" and (i == 0 or line[i - 1] in " \t"):
-            return i
+            return i, quote
         i += 1
-    return -1
+    return -1, quote
 
 
 def scan_yaml(lines):
     found = []
     block_indent = None
+    quote = None
     for n, line in enumerate(lines, 1):
         indent = len(line) - len(line.lstrip())
         if block_indent is not None:
             if not line.strip() or indent > block_indent:
                 continue
             block_indent = None
-        i = hash_index(line, " \t[{,:")
-        if i >= 0 and not allowed(line[i:]) and not PINNED_USES.match(line):
+        i, quote = hash_index(line, " \t[{,:", quote)
+        if i >= 0 and not allowed(line, i, n) and not PINNED_USES.match(line):
             found.append(n)
         code = line[:i] if i >= 0 else line
         if BLOCK_SCALAR.search(code.rstrip()):
@@ -80,7 +84,7 @@ def scan_toml(lines):
             elif c in "\"'":
                 quote = c
             elif c == "#":
-                if not allowed(line[i:]):
+                if not allowed(line, i, n):
                     found.append(n)
                 break
             i += 1
@@ -104,19 +108,30 @@ def scan_xml(lines):
 
 def scan_dockerfile(lines):
     found = []
+    header = True
     for n, line in enumerate(lines, 1):
         s = line.strip()
-        if s.startswith("#") and not allowed(s) and not HADOLINT.match(s):
+        directive = header and bool(SYNTAX.match(s))
+        header = directive
+        if s.startswith("#"):
+            if not (directive or allowed(line, line.index("#"), n) or HADOLINT.match(s)):
+                found.append(n)
+        elif hash_index(line, " \t[=,")[0] >= 0:
             found.append(n)
     return found
 
 
 def scan_justfile(lines):
     found = []
+    prev = ""
     for n, line in enumerate(lines, 1):
-        i = hash_index(line, " \t([{,:=+")
-        if i >= 0 and not (allowed(line[i:]) and not line[:i].strip()):
+        i = hash_index(line, " \t([{,:=+")[0]
+        recipe_start = line[:1] in " \t" and prev[:1] not in " \t#"
+        shebang = recipe_start and line[i:].startswith("#!") and not line[:i].strip()
+        if i >= 0 and not (allowed(line, i, n) or shebang):
             found.append(n)
+        if line.strip():
+            prev = line
     return found
 
 
