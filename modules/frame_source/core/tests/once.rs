@@ -366,3 +366,18 @@ fn once_matching_failure_is_reported_before_the_age_check() {
         }
     );
 }
+
+#[test]
+fn once_age_across_the_full_stamp_range_does_not_overflow() {
+    let mut src = aged_source(1);
+    push_set(&mut src, i64::MIN, i64::MIN, i64::MIN);
+
+    assert_eq!(
+        src.once("req-range", i64::MAX)
+            .expect_err("age u64::MAX ns > 1 ns"),
+        Failure::Stale {
+            age_ns: u64::MAX,
+            max_age_ns: 1
+        }
+    );
+}
