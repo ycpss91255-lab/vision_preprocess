@@ -15,8 +15,8 @@ SHELLCHECK = re.compile(r"#\s*shellcheck\s+[a-z-]+=\S+(\s+[a-z-]+=\S+)*\s*$")
 HEREDOC = re.compile(r"<<(-?)[ \t]*(?:'([^']*)'|\"([^\"]*)\"|\\?([^\s;&|()<>'\"`]+))")
 SH_BREAKS = " \t;&|()<>"
 SH_CODE = {None, "$(", "(", "`"}
-SH_ARITH = {"$((", "((", "a("}
-SH_CLOSE = {"$(": ")", "(": ")", "`": "`", "$((": "))", "((": "))", "a(": ")",
+SH_ARITH = {"$((", "((", "arith("}
+SH_CLOSE = {"$(": ")", "(": ")", "`": "`", "$((": "))", "((": "))", "arith(": ")",
             "${": "}", '"': '"', "$'": "'", "'": "'"}
 SH_EXPAND = ("$((", "$(", "${", "`")
 SH_OPEN = {"code": SH_EXPAND + ("$'", '"', "'"), "arith": SH_EXPAND + ('"', "'"),
@@ -234,7 +234,7 @@ def shell_opener(line, i, top, word_start):
     if opener or line[i] != "(":
         return opener
     if group == "arith":
-        return "a("
+        return "arith("
     if group == "code":
         return "((" if word_start and line.startswith("((", i) else "("
     return None
