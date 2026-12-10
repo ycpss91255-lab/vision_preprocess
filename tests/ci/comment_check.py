@@ -12,7 +12,15 @@ HADOLINT = re.compile(r"#\s*hadolint\s+(global\s+)?ignore=[A-Za-z0-9,]+\s*$")
 PINNED_USES = re.compile(r"^\s*(-\s+)?uses:\s+\S+@[0-9a-f]{40}\s+#\s*v\d+(\.\d+)*\s*$")
 BLOCK_SCALAR = re.compile(r"(:|^\s*-|^)\s*[|>][-+0-9]*\s*(#.*)?$")
 SHELLCHECK = re.compile(r"#\s*shellcheck\s+[a-z-]+=\S+(\s+[a-z-]+=\S+)*\s*$")
-HEREDOC = re.compile(r"<<(-?)\s*(['\"]?)\\?([A-Za-z_][A-Za-z0-9_]*)\2")
+HEREDOC = re.compile(r"<<(-?)[ \t]*(?:'([^']*)'|\"([^\"]*)\"|\\?([^\s;&|()<>'\"`]+))")
+SH_BREAKS = " \t;&|()<>"
+SH_CODE = {None, "$(", "(", "`"}
+SH_ARITH = {"$((", "((", "a("}
+SH_CLOSE = {"$(": ")", "(": ")", "`": "`", "$((": "))", "((": "))", "a(": ")",
+            "${": "}", '"': '"', "$'": "'", "'": "'"}
+SH_EXPAND = ("$((", "$(", "${", "`")
+SH_OPEN = {"code": SH_EXPAND + ("$'", '"', "'"), "arith": SH_EXPAND + ('"', "'"),
+           "${": SH_EXPAND + ("$'", '"', "'"), '"': SH_EXPAND, "'": (), "$'": ()}
 
 
 def allowed(line, i, n):
@@ -212,44 +220,75 @@ def scan_rs(lines):
     return found
 
 
+def shell_group(top):
+    if top in SH_CODE:
+        return "code"
+    if top in SH_ARITH:
+        return "arith"
+    return top
+
+
+def shell_opener(line, i, top, word_start):
+    group = shell_group(top)
+    opener = next((o for o in SH_OPEN[group] if line.startswith(o, i)), None)
+    if opener or line[i] != "(":
+        return opener
+    if group == "arith":
+        return "a("
+    if group == "code":
+        return "((" if word_start and line.startswith("((", i) else "("
+    return None
+
+
 def scan_shell(lines):
     found = []
-    quote = None
+    stack = []
     heredocs = []
     for n, line in enumerate(lines, 1):
-        if heredocs and not quote:
+        if heredocs and (stack[-1] if stack else None) in SH_CODE:
             word, tabs = heredocs[0]
             if (line.lstrip("\t") if tabs else line) == word:
                 heredocs.pop(0)
             continue
         i = 0
+        word_start = True
         while i < len(line):
+            top = stack[-1] if stack else None
             c = line[i]
-            if quote:
-                if c == "\\" and quote != "'":
-                    i += 1
-                elif c == quote[-1]:
-                    quote = None
-            elif c == "\\":
-                i += 1
-            elif line.startswith("$'", i):
-                quote = "$'"
-                i += 1
-            elif c in "\"'":
-                quote = c
-            elif line.startswith("<<<", i):
-                i += 3
+            if c == "\\" and top != "'":
+                i += 2
+                word_start = False
                 continue
-            elif HEREDOC.match(line, i):
+            close = SH_CLOSE.get(top)
+            if close and line.startswith(close, i):
+                stack.pop()
+                i += len(close)
+                word_start = top == "("
+                continue
+            opener = shell_opener(line, i, top, word_start)
+            if opener:
+                stack.append(opener)
+                i += len(opener)
+                word_start = opener in ("$(", "(")
+                continue
+            if top in SH_CODE:
+                if line.startswith("<<<", i):
+                    i += 3
+                    word_start = True
+                    continue
                 m = HEREDOC.match(line, i)
-                heredocs.append((m.group(3), bool(m.group(1))))
-                i = m.end()
-                continue
-            elif c == "#" and (i == 0 or line[i - 1] in " \t;&|()<>"):
-                own = not line[:i].strip()
-                if not (allowed(line, i, n) or (own and SHELLCHECK.match(line, i))):
-                    found.append(n)
-                break
+                if m:
+                    word = next(g for g in m.group(2, 3, 4) if g is not None)
+                    heredocs.append((word, bool(m.group(1))))
+                    i = m.end()
+                    word_start = False
+                    continue
+                if c == "#" and word_start:
+                    own = not line[:i].strip()
+                    if not (allowed(line, i, n) or (own and SHELLCHECK.match(line, i))):
+                        found.append(n)
+                    break
+            word_start = c in SH_BREAKS
             i += 1
     return found
 
