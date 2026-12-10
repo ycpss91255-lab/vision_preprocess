@@ -406,6 +406,45 @@ def t_root_recipes_cover_modules():
     return not errs, "; ".join(errs)
 
 
+def recipe_closure(text, recipe, seen=None):
+    seen = set() if seen is None else seen
+    if recipe in seen:
+        return []
+    seen.add(recipe)
+    head = re.search(r"^@?%s(\s+[^:=]*)?:(?!=)(.*)$" % re.escape(recipe), text, re.M)
+    if not head:
+        return []
+    lines = list(recipe_body(text, recipe) or [])
+    out = list(lines)
+    for dep in re.findall(r"[A-Za-z_][A-Za-z0-9_-]*", head.group(2)):
+        out += recipe_closure(text, dep, seen)
+    for l in lines:
+        m = re.search(r"\bjust\s+-f\s+\"?\{\{\s*root\s*\}\}/justfile\"?\s+([A-Za-z_][A-Za-z0-9_-]*)", l)
+        if m:
+            out += recipe_closure(text, m.group(1), seen)
+    return out
+
+
+def runs_in_docker(recipe, script):
+    with open("justfile", encoding="utf-8") as f:
+        text = f.read()
+    lines = recipe_closure(text, recipe)
+    hits = [l for l in lines if script in l]
+    if not hits:
+        return False, "root `just %s` never runs %s" % (recipe, script)
+    if not any("docker run" in l for l in hits):
+        return False, "root `just %s` runs %s outside docker: %s" % (recipe, script, hits)
+    return True, ""
+
+
+def t_lint_runs_comment_check():
+    return runs_in_docker("lint", "tests/ci/comment_check.py")
+
+
+def t_test_runs_comment_check_selftest():
+    return runs_in_docker("test", "tests/ci/comment_check_test.py")
+
+
 # ---- module Dockerfiles --------------------------------------------------------
 
 def stages(text):
@@ -507,6 +546,8 @@ CHECKS = [
     ("setup.toml first image rule is string:" + IMAGE_NAME, t_setup_toml_image_rule),
     ("root justfile has test and lint", t_root_justfile),
     ("root just test / lint run every modules/*/justfile (probe module added)", t_root_recipes_cover_modules),
+    ("root just lint runs tests/ci/comment_check.py in docker", t_lint_runs_comment_check),
+    ("root just test runs tests/ci/comment_check_test.py in docker", t_test_runs_comment_check_selftest),
     ("module Dockerfiles: devel, devel-test FROM devel, test-tools, runtime pair", t_stages),
     ("module Dockerfiles build on " + RUST_BASE, t_rust_base),
     ("module Dockerfiles: COPY sources exist in the module build context", t_copy_sources_in_context),

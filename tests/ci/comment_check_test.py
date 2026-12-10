@@ -1,0 +1,191 @@
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+CHECKER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "comment_check.py")
+
+DIRTY = [
+    ("yaml full line", {"a.yaml": "key: 1\n# note\nother: 2\n"}, "a.yaml", 2),
+    ("yaml trailing", {"a.yaml": "key: 1\nother: 2  # note\n"}, "a.yaml", 2),
+    ("yaml indented", {"a.yaml": "top:\n  a: 1\n  # note\n  b: 2\n"}, "a.yaml", 3),
+    ("yml", {"b.yml": "x: 1\ny: 2\n# note\n"}, "b.yml", 3),
+    ("param yaml in module config", {"modules/m/config/m.param.yaml": "/**:\n  ros__parameters:\n    # note\n    rate: 1\n"},
+     "modules/m/config/m.param.yaml", 3),
+    ("toml full line", {"c.toml": "[a]\n# note\nb = 1\n"}, "c.toml", 2),
+    ("toml trailing", {"c.toml": "[a]\nb = 1 # note\n"}, "c.toml", 2),
+    ("toml after string", {"c.toml": "[a]\nb = \"x # y\" # note\n"}, "c.toml", 2),
+    ("xml single line", {"package.xml": "<?xml version=\"1.0\"?>\n<package>\n  <!-- note -->\n</package>\n"},
+     "package.xml", 3),
+    ("xml multi line", {"launch/x.launch.xml": "<launch>\n  <node/>\n  <!--\n    note\n  -->\n</launch>\n"},
+     "launch/x.launch.xml", 3),
+    ("xml trailing", {"d.xml": "<a>\n  <b/> <!-- note -->\n</a>\n"}, "d.xml", 2),
+    ("Dockerfile", {"Dockerfile": "# syntax=docker/dockerfile:1\nFROM scratch\n# note\nCOPY a /a\n"}, "Dockerfile", 3),
+    ("module Dockerfile", {"modules/m/Dockerfile": "FROM scratch\n    # note\nCOPY a /a\n"}, "modules/m/Dockerfile", 2),
+    ("justfile above recipe", {"justfile": "x := \"1\"\n\n# note\nbuild:\n    echo hi\n"}, "justfile", 3),
+    ("justfile trailing", {"modules/m/justfile": "build:\n    echo hi\n\nlint: build # note\n    true\n"},
+     "modules/m/justfile", 4),
+    ("workflow yaml", {".github/workflows/main.yaml": "name: ci\non: push\njobs:\n  a:\n    # note\n    runs-on: x\n"},
+     ".github/workflows/main.yaml", 5),
+    ("workflow without yaml extension", {".github/workflows/extra": "name: ci\n# note\n"}, ".github/workflows/extra", 2),
+]
+
+CLEAN = {
+    "a.yaml": (
+        "url: \"https://example.com/a#frag\"\n"
+        "single: 'x # y'\n"
+        "color: \"#ffffff\"\n"
+        "plain: a#b\n"
+        "list: [\"#1\", '#2']\n"
+        "block: |\n"
+        "  echo \"x # y\"\n"
+        "folded: >\n"
+        "  text\n"
+    ),
+    "b.yml": "k: \"v # w\"\n",
+    "c.toml": (
+        "# SPDX-License-Identifier: Apache-2.0\n"
+        "[a]\n"
+        "url = \"https://example.com/#x\"\n"
+        "lit = 'x # y'\n"
+        "esc = \"say \\\"#\\\" here\"\n"
+        "multi = \"\"\"\n"
+        "# inside a string\n"
+        "\"\"\"\n"
+        "rules = [\"string:#a\", 'b # c']\n"
+    ),
+    "package.xml": (
+        "<?xml version=\"1.0\"?>\n"
+        "<package format=\"3\">\n"
+        "  <name>x#y</name>\n"
+        "  <url>https://example.com/#a</url>\n"
+        "  <description>a -- b</description>\n"
+        "</package>\n"
+    ),
+    "launch/x.launch.xml": "<launch>\n  <arg name=\"c\" default=\"#00ff00\"/>\n</launch>\n",
+    "Dockerfile": (
+        "# syntax=docker/dockerfile:1\n"
+        "# SPDX-License-Identifier: Apache-2.0\n"
+        "FROM scratch AS a\n"
+        "RUN echo \"a # b\"\n"
+        "ENV URL=https://example.com/#x\n"
+        "LABEL c=\"#1\"\n"
+    ),
+    "modules/m/Dockerfile": "FROM scratch\nRUN echo '#x'\n",
+    "justfile": (
+        "url := \"https://example.com/#x\"\n"
+        "\n"
+        "build:\n"
+        "    echo \"#x\"\n"
+        "\n"
+        "script:\n"
+        "    #!/usr/bin/env bash\n"
+        "    echo '# not a comment'\n"
+    ),
+    "modules/m/justfile": "lint:\n    echo 'a # b'\n",
+    ".github/workflows/main.yaml": (
+        "name: ci\n"
+        "on: push\n"
+        "jobs:\n"
+        "  a:\n"
+        "    runs-on: ubuntu-latest\n"
+        "    steps:\n"
+        "      - uses: actions/checkout@v7\n"
+        "      - run: echo \"needs # results\"\n"
+    ),
+}
+
+VENDORED = {
+    ".base/a.yaml": "# vendored note\nk: 1\n",
+    ".base/justfile": "# vendored note\nx:\n    true\n",
+    ".base/Dockerfile": "FROM scratch\n# vendored note\n",
+    ".base/sub/p.xml": "<a><!-- vendored --></a>\n",
+    ".base/c.toml": "# vendored note\n",
+}
+
+results = []
+
+
+def check(desc, fn):
+    try:
+        ok, why = fn()
+    except Exception as e:
+        ok, why = False, "%s: %s" % (type(e).__name__, e)
+    results.append(ok)
+    print("%s  %s%s" % ("PASS" if ok else "FAIL", desc, "" if ok or not why else "\n      " + why))
+
+
+def run_on(files):
+    root = os.path.realpath(tempfile.mkdtemp(prefix="comment_check_fixture_"))
+    try:
+        for rel, text in files.items():
+            path = os.path.join(root, rel)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text)
+        r = subprocess.run([sys.executable, "-I", CHECKER, root], cwd=root, capture_output=True, text=True)
+        return r.returncode, r.stdout + r.stderr
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def t_checker_exists():
+    return os.path.isfile(CHECKER), "missing %s" % os.path.relpath(CHECKER)
+
+
+def dirty_case(files, rel, line):
+    def t():
+        rc, out = run_on(files)
+        want = "%s:%d" % (rel, line)
+        if rc == 0:
+            return False, "exit 0 on a fixture with a comment at %s" % want
+        if want not in out:
+            return False, "exit %d but output lacks %r: %s" % (rc, want, out.strip()[-400:])
+        return True, ""
+    return t
+
+
+def t_all_dirty_listed():
+    files, wants = {}, {}
+    for _, fx, rel, line in DIRTY:
+        files.update(fx)
+        wants[rel] = "%s:%d" % (rel, line)
+    wants = list(wants.values())
+    rc, out = run_on(files)
+    missing = [w for w in wants if w not in out]
+    return rc != 0 and not missing, "exit %d, missing %s" % (rc, missing)
+
+
+def t_clean_passes():
+    rc, out = run_on(CLEAN)
+    return rc == 0, "exit %d on the clean fixture: %s" % (rc, out.strip()[-600:])
+
+
+def t_vendored_skipped():
+    files = dict(CLEAN)
+    files.update(VENDORED)
+    rc, out = run_on(files)
+    return rc == 0 and ".base" not in out, "exit %d with comments only under .base/: %s" % (rc, out.strip()[-400:])
+
+
+def t_empty_root_passes():
+    rc, out = run_on({})
+    return rc == 0, "exit %d on an empty tree: %s" % (rc, out.strip()[-400:])
+
+
+CHECKS = [("checker tests/ci/comment_check.py exists", t_checker_exists)]
+CHECKS += [("dirty fixture fails, lists file:line: " + d, dirty_case(fx, rel, line)) for d, fx, rel, line in DIRTY]
+CHECKS += [
+    ("dirty fixtures together: every file:line listed", t_all_dirty_listed),
+    ("clean fixture passes (strings with #, shebang, # syntax=, SPDX)", t_clean_passes),
+    ("comments under .base/ are skipped", t_vendored_skipped),
+    ("empty tree passes", t_empty_root_passes),
+]
+
+if __name__ == "__main__":
+    for desc, fn in CHECKS:
+        check(desc, fn)
+    failed = results.count(False)
+    print("%d checks, %d failed" % (len(results), failed))
+    sys.exit(1 if failed else 0)
