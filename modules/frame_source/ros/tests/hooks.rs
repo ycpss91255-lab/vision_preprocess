@@ -5,10 +5,13 @@ use ros_env::sensor_msgs::msg::{CameraInfo, Image};
 use ros_env::std_msgs::msg::Header;
 use ros_env::vision_interfaces::msg::Frame;
 
+const NOW_NS: i64 = 10_000_000_000;
+
 fn hooks(tolerance_ns: u64) -> Hooks {
     Hooks::new(Config {
         tolerance_ns,
         buffer_size: 4,
+        max_age_ns: 0,
     })
     .expect("valid config")
 }
@@ -65,6 +68,7 @@ fn buffer_size_zero_is_rejected() {
     let result = Hooks::new(Config {
         tolerance_ns: 0,
         buffer_size: 0,
+        max_age_ns: 0,
     });
     assert!(matches!(result, Err(ConfigError::ZeroBufferSize)));
 }
@@ -73,7 +77,7 @@ fn buffer_size_zero_is_rejected() {
 fn on_once_returns_a_frame_with_request_id_color_stamp_and_frame_id() {
     let mut h = hooks(1_000);
     feed(&mut h, color(5, 100), depth(5, 100), info(5, 100));
-    let frame = h.on_once("r1").expect("a matched set");
+    let frame = h.on_once("r1", NOW_NS).expect("a matched set");
     assert_eq!(frame.header.request_id, "r1");
     assert_eq!(frame.header.stamp, time(5, 100));
     assert_eq!(frame.header.frame_id, "color_optical");
@@ -83,7 +87,7 @@ fn on_once_returns_a_frame_with_request_id_color_stamp_and_frame_id() {
 fn on_once_passes_color_depth_and_camera_info_through_unchanged() {
     let mut h = hooks(1_000);
     feed(&mut h, color(5, 100), depth(5, 100), info(5, 100));
-    let frame = h.on_once("r1").expect("a matched set");
+    let frame = h.on_once("r1", NOW_NS).expect("a matched set");
     assert_eq!(frame.color, color(5, 100));
     assert_eq!(frame.depth, depth(5, 100));
     assert_eq!(frame.camera_info, info(5, 100));
@@ -93,7 +97,7 @@ fn on_once_passes_color_depth_and_camera_info_through_unchanged() {
 fn on_once_stamp_is_the_color_stamp_when_the_others_differ_within_tolerance() {
     let mut h = hooks(1_000);
     feed(&mut h, color(5, 500), depth(5, 100), info(5, 900));
-    let frame = h.on_once("r1").expect("spread 800 ns <= 1000 ns");
+    let frame = h.on_once("r1", NOW_NS).expect("spread 800 ns <= 1000 ns");
     assert_eq!(frame.header.stamp, time(5, 500));
     assert_eq!(frame.depth, depth(5, 100));
     assert_eq!(frame.camera_info, info(5, 900));
@@ -103,14 +107,14 @@ fn on_once_stamp_is_the_color_stamp_when_the_others_differ_within_tolerance() {
 fn stamps_compare_across_the_second_boundary_in_nanoseconds() {
     let mut h = hooks(20);
     feed(&mut h, color(5, 5), depth(4, 999_999_990), info(5, 0));
-    let frame = h.on_once("r1").expect("spread 15 ns <= 20 ns");
+    let frame = h.on_once("r1", NOW_NS).expect("spread 15 ns <= 20 ns");
     assert_eq!(frame.header.stamp, time(5, 5));
 }
 
 #[test]
 fn on_once_without_input_fails_with_the_core_failure_text() {
     let mut h = hooks(1_000);
-    let err = h.on_once("r1").expect_err("no input");
+    let err = h.on_once("r1", NOW_NS).expect_err("no input");
     let want = Failure::NoInput {
         missing: vec![Input::Color, Input::Depth, Input::CameraInfo],
     }
@@ -123,7 +127,7 @@ fn on_once_with_a_missing_input_names_it() {
     let mut h = hooks(1_000);
     let _ = h.on_color(color(5, 0));
     let _ = h.on_camera_info(info(5, 0));
-    let err = h.on_once("r1").expect_err("no depth");
+    let err = h.on_once("r1", NOW_NS).expect_err("no depth");
     let want = Failure::NoInput {
         missing: vec![Input::Depth],
     }
@@ -135,7 +139,7 @@ fn on_once_with_a_missing_input_names_it() {
 fn on_once_beyond_tolerance_fails_with_spread_and_tolerance() {
     let mut h = hooks(1_000);
     feed(&mut h, color(5, 0), depth(6, 0), info(5, 0));
-    let err = h.on_once("r1").expect_err("spread 1 s > 1000 ns");
+    let err = h.on_once("r1", NOW_NS).expect_err("spread 1 s > 1000 ns");
     let want = Failure::ToleranceExceeded {
         best_spread_ns: 1_000_000_000,
         tolerance_ns: 1_000,
@@ -198,8 +202,39 @@ fn on_once_while_continuous_still_returns_a_frame_with_its_own_id() {
     let mut h = hooks(1_000);
     h.on_continuous_start("c1");
     let _ = feed(&mut h, color(5, 0), depth(5, 0), info(5, 0));
-    let frame = h.on_once("r1").expect("a matched set");
+    let frame = h.on_once("r1", NOW_NS).expect("a matched set");
     assert_eq!(frame.header.request_id, "r1");
     let next = feed(&mut h, color(6, 0), depth(6, 0), info(6, 0)).expect("still continuous");
     assert_eq!(next.header.request_id, "c1");
+}
+
+fn aged_hooks(max_age_ns: u64) -> Hooks {
+    Hooks::new(Config {
+        tolerance_ns: 1_000,
+        buffer_size: 4,
+        max_age_ns,
+    })
+    .expect("valid config")
+}
+
+#[test]
+fn on_once_with_a_set_older_than_max_age_fails_with_the_core_stale_text() {
+    let mut h = aged_hooks(500_000_000);
+    feed(&mut h, color(5, 0), depth(5, 0), info(5, 0));
+    let err = h.on_once("r1", 6_000_000_000).expect_err("age 1 s > 0.5 s");
+    let want = Failure::Stale {
+        age_ns: 1_000_000_000,
+        max_age_ns: 500_000_000,
+    }
+    .to_string();
+    assert_eq!(err, want);
+}
+
+#[test]
+fn on_once_within_max_age_measured_against_the_given_now_returns_a_frame() {
+    let mut h = aged_hooks(500_000_000);
+    feed(&mut h, color(5, 0), depth(5, 0), info(5, 0));
+    let frame = h.on_once("r1", 5_500_000_000).expect("age 0.5 s <= 0.5 s");
+    assert_eq!(frame.header.request_id, "r1");
+    assert_eq!(frame.header.stamp, time(5, 0));
 }
