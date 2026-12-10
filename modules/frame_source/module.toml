@@ -1,5 +1,3 @@
-# frame_source's ports for the scheduler (pipeline_scheduler module
-# contract). Port names match the node's ~/input/<port> and ~/output/<port>.
 [module]
 name = "frame_source"
 

@@ -5,7 +5,6 @@ members = ["core", "ros"]
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-# rclrs 0.8's MSRV; the rust-base image pins the same toolchain.
 rust-version = "1.85"
 license = "Apache-2.0"
 publish = false
@@ -13,14 +12,7 @@ publish = false
 [workspace.dependencies]
 frame_source_core = { path = "core" }
 rclrs = "0.8"
-# Signal handling for a normal exit (frame_source_ros::shutdown); already in
-# the lock through rclrs.
 libc = "0.2"
-# frame_source_ros forwards `log` records to ROS logging.
 log = { version = "0.4", features = ["std"] }
-# Scheduler integration package (pipeline_scheduler doc/contract.md section
-# 5): StepNode, StepRequest. Needs pipeline_scheduler_msgs sourced (image:
-# /opt/pipeline_scheduler_msgs).
 pipeline_scheduler_step = { git = "https://github.com/ycpss91255-lab/pipeline_scheduler", tag = "v0.1.1" }
-# Generated interface crates of the sourced ROS install (std_msgs, ...).
 ros-env = "0.3"
