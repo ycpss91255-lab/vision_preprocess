@@ -1,9 +1,3 @@
-//! vision_preprocess#1 (R5): the repo param file gives a value to every
-//! parameter the scheduler integration package reads (pipeline_scheduler
-//! doc/contract.md 5.1: StepNode::new fails when one is missing; no default
-//! in code, D50). The names come from the package itself
-//! (pipeline_scheduler_step::params), so a renamed parameter shows up here.
-
 use std::collections::BTreeMap;
 
 use pipeline_scheduler_step::params::{
@@ -15,14 +9,10 @@ const REPO_PARAMS: &str = concat!(
     "/../config/frame_source.param.yaml"
 );
 
-/// Dotted leaf names under `ros__parameters` -> their scalar text. Enough
-/// YAML for a ROS param file: block mappings, `key: value` leaves, `#`
-/// comments (no flow mappings or multi-line scalars).
 fn repo_params() -> BTreeMap<String, String> {
     let text =
         std::fs::read_to_string(REPO_PARAMS).unwrap_or_else(|e| panic!("read {REPO_PARAMS}: {e}"));
     let mut out = BTreeMap::new();
-    // (indent, key) of the open mappings, outermost first.
     let mut path: Vec<(usize, String)> = Vec::new();
     for line in text.lines() {
         let content = line.split(" #").next().unwrap_or("");
@@ -92,7 +82,6 @@ fn repo_param_file_sets_scheduler_input_buffer_above_zero() {
 
 #[test]
 fn parser_reads_the_existing_parameters() {
-    // Guards the small parser above: parameters already in the file.
     let params = repo_params();
     assert!(params.contains_key("tolerance_ns"), "{params:?}");
     assert_eq!(
