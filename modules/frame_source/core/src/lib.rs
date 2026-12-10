@@ -34,6 +34,7 @@ impl Input {
 pub struct Config {
     pub tolerance_ns: u64,
     pub buffer_size: usize,
+    pub max_age_ns: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,6 +59,10 @@ pub enum Failure {
     ToleranceExceeded {
         best_spread_ns: u64,
         tolerance_ns: u64,
+    },
+    Stale {
+        age_ns: u64,
+        max_age_ns: u64,
     },
 }
 
@@ -86,6 +91,10 @@ impl fmt::Display for Failure {
             } => write!(
                 f,
                 "no timestamp-matched set: best spread {best_spread_ns} ns exceeds tolerance {tolerance_ns} ns"
+            ),
+            Failure::Stale { age_ns, max_age_ns } => write!(
+                f,
+                "matched set is stale: age {age_ns} ns exceeds max age {max_age_ns} ns"
             ),
         }
     }
