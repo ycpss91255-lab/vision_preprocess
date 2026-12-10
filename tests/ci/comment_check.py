@@ -139,6 +139,61 @@ def scan_justfile(lines):
     return found
 
 
+RS_SPDX = re.compile(r"//\s*SPDX-License-Identifier:")
+RS_RAW = re.compile(r"b?r(#*)\"")
+RS_CHAR = re.compile(r"b?'(\\(x[0-9a-fA-F]{2}|u\{[0-9a-fA-F_]*\}|.)|[^\\'\n])'")
+
+
+def rs_line_start(text, i):
+    return text.rfind("\n", 0, i) + 1
+
+
+def scan_rs(lines):
+    found = []
+    text = "\n".join(lines)
+    i = 0
+    while i < len(text):
+        c = text[i]
+        ident = i > 0 and (text[i - 1].isalnum() or text[i - 1] == "_")
+        raw = None if ident else RS_RAW.match(text, i)
+        char = None if ident else RS_CHAR.match(text, i)
+        if text.startswith("//", i) or text.startswith("/*", i):
+            n = text.count("\n", 0, i) + 1
+            start = rs_line_start(text, i)
+            spdx = not text[start:i].strip() and RS_SPDX.match(text, i)
+            if not spdx and (not found or found[-1] != n):
+                found.append(n)
+            if text[i + 1] == "/":
+                end = text.find("\n", i)
+                i = len(text) if end < 0 else end
+                continue
+            depth = 0
+            while i < len(text):
+                if text.startswith("/*", i):
+                    depth += 1
+                    i += 2
+                elif text.startswith("*/", i):
+                    depth -= 1
+                    i += 2
+                    if depth == 0:
+                        break
+                else:
+                    i += 1
+        elif raw:
+            end = text.find('"' + raw.group(1), raw.end())
+            i = len(text) if end < 0 else end + 1 + len(raw.group(1))
+        elif char:
+            i = char.end()
+        elif c == '"' or (c == "b" and not ident and text.startswith('b"', i)):
+            i = text.index('"', i) + 1
+            while i < len(text) and text[i] != '"':
+                i += 2 if text[i] == "\\" else 1
+            i += 1
+        else:
+            i += 1
+    return found
+
+
 def suffix(*suffixes):
     return lambda rel: rel.endswith(suffixes)
 
@@ -155,12 +210,21 @@ def any_of(*matchers):
     return lambda rel: any(m(rel) for m in matchers)
 
 
+def all_of(*matchers):
+    return lambda rel: all(m(rel) for m in matchers)
+
+
+def none_of(*matchers):
+    return lambda rel: not any(m(rel) for m in matchers)
+
+
 TYPES = [
     (any_of(under(".github/workflows/"), suffix(".yaml", ".yml")), scan_yaml),
     (suffix(".toml"), scan_toml),
     (suffix(".xml"), scan_xml),
     (named("Dockerfile"), scan_dockerfile),
     (named("justfile"), scan_justfile),
+    (all_of(suffix(".rs"), none_of(under("modules/frame_source/test/fixtures/param_lint/"))), scan_rs),
 ]
 
 
