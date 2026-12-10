@@ -17,6 +17,10 @@ def allowed(line, i, n):
     return bool(SPDX.match(line, i)) or (n == 1 and i == 0 and bool(SHEBANG.match(line)))
 
 
+def indented(line):
+    return line[:1] in (" ", "\t")
+
+
 def hash_index(line, quote_starts, quote=None):
     i = 0
     while i < len(line):
@@ -123,10 +127,10 @@ def scan_dockerfile(lines):
 
 def scan_justfile(lines):
     found = []
-    prev = ""
+    prev = None
     for n, line in enumerate(lines, 1):
         i = hash_index(line, " \t([{,:=+")[0]
-        recipe_start = line[:1] in " \t" and prev[:1] not in " \t#"
+        recipe_start = indented(line) and prev is not None and not (indented(prev) or prev.startswith("#"))
         shebang = recipe_start and line[i:].startswith("#!") and not line[:i].strip()
         if i >= 0 and not (allowed(line, i, n) or shebang):
             found.append(n)
@@ -135,23 +139,34 @@ def scan_justfile(lines):
     return found
 
 
-def in_workflows(rel):
-    return rel.startswith(".github/workflows/")
+def suffix(*suffixes):
+    return lambda rel: rel.endswith(suffixes)
+
+
+def named(name):
+    return lambda rel: os.path.basename(rel) == name
+
+
+def under(prefix):
+    return lambda rel: rel.startswith(prefix)
+
+
+def any_of(*matchers):
+    return lambda rel: any(m(rel) for m in matchers)
 
 
 TYPES = [
-    (lambda rel, name: in_workflows(rel) or name.endswith((".yaml", ".yml")), scan_yaml),
-    (lambda rel, name: name.endswith(".toml"), scan_toml),
-    (lambda rel, name: name.endswith(".xml"), scan_xml),
-    (lambda rel, name: name == "Dockerfile", scan_dockerfile),
-    (lambda rel, name: name == "justfile", scan_justfile),
+    (any_of(under(".github/workflows/"), suffix(".yaml", ".yml")), scan_yaml),
+    (suffix(".toml"), scan_toml),
+    (suffix(".xml"), scan_xml),
+    (named("Dockerfile"), scan_dockerfile),
+    (named("justfile"), scan_justfile),
 ]
 
 
 def scanner_for(rel):
-    name = os.path.basename(rel)
     for match, scan in TYPES:
-        if match(rel, name):
+        if match(rel):
             return scan
     return None
 
