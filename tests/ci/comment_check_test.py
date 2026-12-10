@@ -91,6 +91,13 @@ DIRTY = [
     ("rust trailing comment shaped like SPDX", {"src/w.rs": "fn a() {} // SPDX-License-Identifier: MIT\n"}, "src/w.rs", 1),
     ("rust test crate comment", {"modules/m/tests/x.rs": "#[test]\nfn t() {\n    // note\n}\n"},
      "modules/m/tests/x.rs", 3),
+    ("rust comment in another fixture directory", {"modules/frame_source/test/fixtures/other/x.rs": "fn a() {}\n// note\n"},
+     "modules/frame_source/test/fixtures/other/x.rs", 2),
+    ("rust comment in a sibling directory sharing the param_lint prefix",
+     {"modules/frame_source/test/fixtures/param_lint_extra/x.rs": "fn a() {}\n// note\n"},
+     "modules/frame_source/test/fixtures/param_lint_extra/x.rs", 2),
+    ("rust comment in a param_lint directory of another module",
+     {"modules/m/test/fixtures/param_lint/x.rs": "fn a() {}\n// note\n"}, "modules/m/test/fixtures/param_lint/x.rs", 2),
 ]
 
 CLEAN = {
@@ -207,6 +214,15 @@ VENDORED = {
     ".base/src/v.rs": "// vendored note\nfn v() {}\n",
 }
 
+PARAM_LINT_FIXTURES = {
+    "modules/frame_source/test/fixtures/param_lint/violation/after_block_comment.rs": (
+        "/* note */\nnode.declare_parameter(\"a\").default(1);\n"
+    ),
+    "modules/frame_source/test/fixtures/param_lint/clean/in_comments.rs": (
+        "// node.declare_parameter(\"a\").default(1)\n/// doc\n//! inner\n"
+    ),
+}
+
 BUILD_OUTPUT = {
     "target/a.toml": "# build output\n",
     "modules/m/target/debug/b.yaml": "# build output\n",
@@ -281,6 +297,14 @@ def t_vendored_skipped():
     return rc == 0 and ".base" not in out, "exit %d with comments only under .base/: %s" % (rc, out.strip()[-400:])
 
 
+def t_param_lint_fixtures_skipped():
+    files = dict(CLEAN)
+    files.update(PARAM_LINT_FIXTURES)
+    rc, out = run_on(files)
+    return rc == 0 and "param_lint" not in out, "exit %d with comments only under the param_lint fixtures: %s" % (
+        rc, out.strip()[-400:])
+
+
 def t_build_output_and_git_skipped():
     files = dict(CLEAN)
     files.update(BUILD_OUTPUT)
@@ -301,6 +325,7 @@ CHECKS += [
     ("clean fixture passes (strings with # or //, char and raw string literals, lifetimes, shebang, # syntax=, SPDX, hadolint, sha-pinned uses # vN)", t_clean_passes),
     ("comments under .base/ are skipped", t_vendored_skipped),
     ("comments under .git/ and any target/ are skipped", t_build_output_and_git_skipped),
+    ("comments in .rs under modules/frame_source/test/fixtures/param_lint/ are skipped", t_param_lint_fixtures_skipped),
     ("empty tree passes", t_empty_root_passes),
 ]
 
