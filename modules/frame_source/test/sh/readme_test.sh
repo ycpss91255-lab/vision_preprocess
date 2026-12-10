@@ -59,6 +59,7 @@ broken bool_default 's/`true`/`false`/' "parameter scheduler.wiring.enabled with
 broken default_only_as_prefix 's/| `buffer_size` | 10 |/| `buffer_size` | 100 |/' "parameter buffer_size with its default 10"
 broken pattern_missing '/`topics.<dir>.<port>`/d' "parameter topics.input.color"
 broken pattern_too_narrow 's/qos.{input,output}.\*.reliability/qos.output.*.reliability/' "parameter qos.input.color.reliability"
+broken backstep_missing '/倒退/d' "CONTINUOUS backstep beyond tolerance_ns is published with a warn log"
 broken home_path 's/^Fixture for/See \/home\/someone\/ws for/' "no home directory path"
 broken home_tilde 's/^Fixture for/See ~\/ws for/' "no home directory path"
 broken root_no_link 's/(modules\/frame_source\/README.md)//' "root README lists frame_source" ROOT_README.md
