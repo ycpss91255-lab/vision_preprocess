@@ -39,6 +39,22 @@ DIRTY = [
      ".github/workflows/sha.yaml", 4),
     ("version marker on a line that is not uses", {"e.yaml": "image: x\ntag: abc # v4\n"}, "e.yaml", 2),
     ("workflow without yaml extension", {".github/workflows/extra": "name: ci\n# note\n"}, ".github/workflows/extra", 2),
+    ("yaml trailing comment shaped like # syntax=", {"f.yaml": "k: 1\nother: 2 # syntax=x\n"}, "f.yaml", 2),
+    ("yaml #! after the first line", {"g.yaml": "k: 1\n#! note\n"}, "g.yaml", 2),
+    ("yaml trailing comment shaped like SPDX", {"h.yaml": "k: 1 # SPDX-License-Identifier: MIT\n"}, "h.yaml", 1),
+    ("toml trailing comment shaped like # syntax=", {"g.toml": "[a]\nb = 1 # syntax=x\n"}, "g.toml", 2),
+    ("Dockerfile # syntax= after an instruction", {"modules/n/Dockerfile": "FROM scratch\n# syntax=docker/dockerfile:1\n"},
+     "modules/n/Dockerfile", 2),
+    ("Dockerfile #! line", {"modules/o/Dockerfile": "FROM scratch\n#! note\nRUN true\n"}, "modules/o/Dockerfile", 2),
+    ("Dockerfile trailing shell comment", {"modules/p/Dockerfile": "FROM scratch\nRUN apt-get update # refresh\n"},
+     "modules/p/Dockerfile", 2),
+    ("Dockerfile trailing comment in a continuation", {"modules/q/Dockerfile": "FROM scratch\nRUN a \\\n    && b # note \\\n    && c\n"},
+     "modules/q/Dockerfile", 3),
+    ("justfile #! outside a recipe", {"modules/r/justfile": "x := \"1\"\n#! note\nbuild:\n    true\n"},
+     "modules/r/justfile", 2),
+    ("justfile #! after the first recipe line", {"modules/s/justfile": "build:\n    true\n    #! note\n"},
+     "modules/s/justfile", 3),
+    ("justfile own-line # syntax=", {"modules/t/justfile": "# syntax=x\nbuild:\n    true\n"}, "modules/t/justfile", 1),
 ]
 
 CLEAN = {
@@ -52,6 +68,9 @@ CLEAN = {
         "  echo \"x # y\"\n"
         "folded: >\n"
         "  text\n"
+        "doubled: 'it''s # here'\n"
+        "spanning: \"first\n"
+        "  # second\"\n"
     ),
     "b.yml": "k: \"v # w\"\n",
     "c.toml": (
@@ -84,9 +103,13 @@ CLEAN = {
         "# hadolint ignore=DL3008,DL3015\n"
         "RUN true\n"
         "# hadolint global ignore=DL3059\n"
+        "RUN echo \"a # b\" \\\n"
+        "    && grep -v '^ *#' /f\n"
+        "CMD [\"sh\", \"-c\", \"echo # x\"]\n"
     ),
     "modules/m/Dockerfile": "FROM scratch\nRUN echo '#x'\n",
     "justfile": (
+        "#!/usr/bin/env -S just --justfile\n"
         "url := \"https://example.com/#x\"\n"
         "\n"
         "build:\n"
