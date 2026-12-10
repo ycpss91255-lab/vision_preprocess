@@ -144,8 +144,41 @@ RS_RAW = re.compile(r"[bc]?r(#*)\"")
 RS_CHAR = re.compile(r"b?'(\\(x[0-9a-fA-F]{2}|u\{[0-9a-fA-F_]*\}|.)|[^\\'\n])'")
 
 
-def rs_line_start(text, i):
-    return text.rfind("\n", 0, i) + 1
+def rs_line_end(text, i):
+    end = text.find("\n", i)
+    return len(text) if end < 0 else end
+
+
+def rs_block_end(text, i):
+    depth = 0
+    while i < len(text):
+        if text.startswith("/*", i):
+            depth += 1
+            i += 2
+        elif text.startswith("*/", i):
+            depth -= 1
+            i += 2
+            if depth == 0:
+                break
+        else:
+            i += 1
+    return i
+
+
+def rs_raw_end(text, raw):
+    end = text.find('"' + raw.group(1), raw.end())
+    return len(text) if end < 0 else end + 1 + len(raw.group(1))
+
+
+def rs_string_end(text, i):
+    i += 1
+    while i < len(text) and text[i] != '"':
+        i += 2 if text[i] == "\\" else 1
+    return i + 1
+
+
+def rs_after_ident(text, i):
+    return i > 0 and (text[i - 1].isalnum() or text[i - 1] == "_")
 
 
 def scan_rs(lines):
@@ -153,42 +186,23 @@ def scan_rs(lines):
     text = "\n".join(lines)
     i = 0
     while i < len(text):
-        c = text[i]
-        ident = i > 0 and (text[i - 1].isalnum() or text[i - 1] == "_")
-        raw = None if ident else RS_RAW.match(text, i)
-        char = None if ident else RS_CHAR.match(text, i)
-        if text.startswith("//", i) or text.startswith("/*", i):
+        if text.startswith(("//", "/*"), i):
             n = text.count("\n", 0, i) + 1
-            start = rs_line_start(text, i)
-            spdx = not text[start:i].strip() and RS_SPDX.match(text, i)
-            if not spdx and (not found or found[-1] != n):
+            line_start = text.rfind("\n", 0, i) + 1
+            spdx = not text[line_start:i].strip() and RS_SPDX.match(text, i)
+            if not spdx and n not in found[-1:]:
                 found.append(n)
-            if text[i + 1] == "/":
-                end = text.find("\n", i)
-                i = len(text) if end < 0 else end
-                continue
-            depth = 0
-            while i < len(text):
-                if text.startswith("/*", i):
-                    depth += 1
-                    i += 2
-                elif text.startswith("*/", i):
-                    depth -= 1
-                    i += 2
-                    if depth == 0:
-                        break
-                else:
-                    i += 1
-        elif raw:
-            end = text.find('"' + raw.group(1), raw.end())
-            i = len(text) if end < 0 else end + 1 + len(raw.group(1))
+            i = rs_line_end(text, i) if text[i + 1] == "/" else rs_block_end(text, i)
+            continue
+        literal = not rs_after_ident(text, i)
+        raw = literal and RS_RAW.match(text, i)
+        char = literal and RS_CHAR.match(text, i)
+        if raw:
+            i = rs_raw_end(text, raw)
         elif char:
             i = char.end()
-        elif c == '"' or (c == "b" and not ident and text.startswith('b"', i)):
-            i = text.index('"', i) + 1
-            while i < len(text) and text[i] != '"':
-                i += 2 if text[i] == "\\" else 1
-            i += 1
+        elif text[i] == '"':
+            i = rs_string_end(text, i)
         else:
             i += 1
     return found
