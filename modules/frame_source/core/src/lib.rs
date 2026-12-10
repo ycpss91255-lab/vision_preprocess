@@ -41,6 +41,12 @@ pub enum ConfigError {
     ZeroBufferSize,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Backstep {
+    pub previous_ns: StampNs,
+    pub current_ns: StampNs,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Frame<C, D, I> {
     pub request_id: String,

@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 
 use crate::matching::{find_match, Match};
-use crate::{Config, ConfigError, Failure, Frame, StampNs, Stamped};
+use crate::{Backstep, Config, ConfigError, Failure, Frame, StampNs, Stamped};
 
 pub struct FrameSource<C, D, I> {
     config: Config,
@@ -10,6 +10,7 @@ pub struct FrameSource<C, D, I> {
     camera_info: VecDeque<Stamped<I>>,
     continuous_id: Option<String>,
     last_published_ns: Option<StampNs>,
+    backstep: Option<Backstep>,
 }
 
 impl<C: Clone, D: Clone, I: Clone> FrameSource<C, D, I> {
@@ -25,6 +26,7 @@ impl<C: Clone, D: Clone, I: Clone> FrameSource<C, D, I> {
             camera_info: VecDeque::with_capacity(cap),
             continuous_id: None,
             last_published_ns: None,
+            backstep: None,
         })
     }
 
@@ -55,6 +57,10 @@ impl<C: Clone, D: Clone, I: Clone> FrameSource<C, D, I> {
         self.continuous_id = None;
     }
 
+    pub fn take_backstep(&mut self) -> Option<Backstep> {
+        self.backstep.take()
+    }
+
     fn latest_match(&self) -> Result<Match<'_, C, D, I>, Failure> {
         find_match(
             &self.color,
@@ -65,16 +71,61 @@ impl<C: Clone, D: Clone, I: Clone> FrameSource<C, D, I> {
     }
 
     fn publish_if_new(&mut self) -> Option<Frame<C, D, I>> {
-        let request_id = self.continuous_id.as_ref()?;
+        let request_id = self.continuous_id.clone()?;
         let latest = self.latest_match().ok()?;
         let stamp_ns = latest.stamp_ns();
-        if self.last_published_ns.is_some_and(|last| stamp_ns <= last) {
-            return None;
+        match self.last_published_ns {
+            Some(last) if stamp_ns <= last => self.publish_backstep(request_id, last),
+            _ => {
+                let frame = latest.to_frame(request_id);
+                self.last_published_ns = Some(stamp_ns);
+                self.drop_behind(stamp_ns);
+                Some(frame)
+            }
         }
-        let frame = latest.to_frame(request_id.clone());
-        self.last_published_ns = Some(stamp_ns);
+    }
+
+    fn publish_backstep(&mut self, request_id: String, last: StampNs) -> Option<Frame<C, D, I>> {
+        let tol = self.config.tolerance_ns;
+        let color = behind(&self.color, last, tol);
+        let depth = behind(&self.depth, last, tol);
+        let camera_info = behind(&self.camera_info, last, tol);
+        let frame = find_match(&color, &depth, &camera_info, tol)
+            .ok()?
+            .to_frame(request_id);
+        self.backstep = Some(Backstep {
+            previous_ns: last,
+            current_ns: frame.stamp_ns,
+        });
+        self.last_published_ns = Some(frame.stamp_ns);
+        self.color.clear();
+        self.depth.clear();
+        self.camera_info.clear();
         Some(frame)
     }
+
+    fn drop_behind(&mut self, base: StampNs) {
+        let tol = self.config.tolerance_ns;
+        self.color.retain(|m| !is_behind(m.stamp_ns, base, tol));
+        self.depth.retain(|m| !is_behind(m.stamp_ns, base, tol));
+        self.camera_info
+            .retain(|m| !is_behind(m.stamp_ns, base, tol));
+    }
+}
+
+fn is_behind(stamp_ns: StampNs, base: StampNs, tolerance_ns: u64) -> bool {
+    stamp_ns < base && base.abs_diff(stamp_ns) > tolerance_ns
+}
+
+fn behind<T: Clone>(
+    buf: &VecDeque<Stamped<T>>,
+    base: StampNs,
+    tolerance_ns: u64,
+) -> VecDeque<Stamped<T>> {
+    buf.iter()
+        .filter(|m| is_behind(m.stamp_ns, base, tolerance_ns))
+        .cloned()
+        .collect()
 }
 
 fn push_bounded<T>(buf: &mut VecDeque<Stamped<T>>, msg: Stamped<T>, cap: usize) {
