@@ -1,26 +1,4 @@
 #!/usr/bin/env python3
-"""Fake scheduler for the frame_source scheduler e2e spec (14_scheduler_step.bats).
-
-Node /e2e/pipeline_scheduler with the scheduler endpoints of
-pipeline_scheduler doc/contract.md 1.5 (~/step_command, ~/step_status,
-~/wiring). The node under test is /t/frame_source, started with the repo
-param file and test/fixtures/scheduler_step/deploy.param.yaml
-(scheduler.step = frame_e2e, scheduler.node = /e2e/pipeline_scheduler).
-The driver publishes fake color / depth / camera_info messages on the
-node's ~/input/<port> topics, sends StepCommands and checks the StepStatus
-reports and the Frames on ~/output/frame.
-
-Usage: driver.py <scenario> [--tolerance-ns N]
-  endpoints   the node subscribes step_command / wiring, publishes step_status
-  once        one set, ONCE(r1) -> Frame with r1; STARTED, DONE
-  no_input    nothing sent, ONCE -> STARTED, FAILED naming every input
-  partial     color only, ONCE -> FAILED naming depth and camera_info
-  tolerance   depth stamp 3 ms off, tolerance N -> FAILED with spread and N
-  continuous  CONTINUOUS(r2): each new set -> Frame with r2; STOP -> DONE,
-              no Frame afterwards
-Prints one "ok: <check>" / "FAIL: <check>: <why>" line per check; exit 1
-if any check failed.
-"""
 import argparse
 import sys
 import time
@@ -154,7 +132,6 @@ def frames_fmt(frames):
 
 
 def ready(f):
-    """The node talks to this scheduler and its data endpoints are matched."""
     name = (f'{NODE} subscribes {SCHED}/step_command and /wiring, publishes '
             f'/step_status (scheduler.node from the deployment param file)')
     up = f.wait(lambda: f.node_subs(f'{SCHED}/step_command')

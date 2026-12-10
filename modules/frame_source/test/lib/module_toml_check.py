@@ -1,20 +1,3 @@
-"""Check a module.toml against the pipeline_scheduler module contract
-(pipeline_scheduler doc/contract.md, section 2), mirroring the contract
-crate's parse rules:
-
-  - top level: [module] (required), [[inputs]], [[outputs]],
-    [request_params]; no other key anywhere (unknown fields are an error)
-  - [module]: only `name`, non-empty
-  - each port: only `port` and `type`, both non-empty
-  - type: only <pkg>/msg/<Type>, all three parts non-empty
-  - a port name may not appear in both inputs and outputs
-  - [request_params]: only `keys`, each key non-empty
-
-Usage: python3 module_toml_check.py <module.toml>
-Exit 0: valid, prints the parsed spec as JSON. Exit 1: violation, prints
-the reason. Exit 2: missing or unparsable file.
-"""
-
 import json
 import re
 import sys

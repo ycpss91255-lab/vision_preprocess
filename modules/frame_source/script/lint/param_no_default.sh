@@ -38,8 +38,6 @@ FNR == 1 { reset() }
 		if (c2 == "//") break
 		if (c2 == "/*") { depth = 1; i += 2; continue }
 		if (c == "\"") { instr = 1; raw = -1; i++; continue }
-		# raw string: r"..", r#".."#, br#".."#, cr#".."# (r not inside an identifier)
-		# guard i > 1 / i > 2: busybox substr(s, 0, 1) returns the 1st char, not ""
 		p1 = i > 1 ? substr(line, i - 1, 1) : ""; p2 = i > 2 ? substr(line, i - 2, 1) : ""
 		if (c == "r" && (p1 !~ /[A-Za-z0-9_]/ || ((p1 == "b" || p1 == "c") && p2 !~ /[A-Za-z0-9_]/))) {
 			j = i + 1; h = ""
@@ -48,10 +46,9 @@ FNR == 1 { reset() }
 				instr = 1; raw = length(h); hashes = h; i = j + 1; continue
 			}
 		}
-		# char literal vs lifetime
 		if (c == "\047") {
 			if (substr(line, i + 1, 1) == "\\") {
-				j = i + 3	# skip the escaped char too: an escaped quote must not end the literal
+				j = i + 3
 				while (j <= n && substr(line, j, 1) != "\047") j++
 				code = code "\047\047"; i = j + 1; continue
 			}

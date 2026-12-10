@@ -1,30 +1,3 @@
-"""Checks of the frame_source README (vision_preprocess#1, R6).
-
-Usage: python3 -I readme_check.py <module dir> <root README.md>
-Prints one "ok: <check>" / "FAIL: <check>: <why>" line per check; exit 1
-if any check failed, 0 otherwise.
-
-What the module README (<module dir>/README.md) must hold:
-  - headings (any level) for 用途, 輸入輸出, 參數與預設值, 使用方式
-    (輸入與輸出 / 參數和預設值 are accepted too)
-  - every port of module.toml on one line together with its type (a table
-    row such as "| `color` | `sensor_msgs/msg/Image` | ... |")
-  - every parameter of config/frame_source.param.yaml (dotted names under
-    "/**" ros__parameters), read from the file at test time:
-      * documented keys (tolerance_ns, buffer_size, scheduler.*): the full
-        dotted name on a line that also shows its default value from the
-        param file (bool as true / false)
-      * the other keys (topics.*, qos.*): the full dotted name, or a
-        pattern in backticks that matches it, in which `*` or `<name>`
-        stands for one segment and `{a,b}` for one of the listed words,
-        e.g. `topics.<dir>.<port>` or `qos.{input,output}.*.depth`
-  - no home directory path (/home/..., /Users/..., /root/..., $HOME, or a
-    ~/ path other than a ROS private name ~/input/..., ~/output/...)
-What the root README must hold:
-  - the module name frame_source with a link to modules/frame_source/README.md
-  - no longer the placeholder text 佔位中 / 尚未實作
-"""
-
 import os
 import re
 import sys
@@ -74,7 +47,6 @@ def standalone(word):
 
 
 def pattern_regex(token):
-    """Regex of a backticked pattern like qos.<dir>.<port>.{depth,history}."""
     out = ""
     for part in re.split(r"(\*|<[^>]*>|\{[^}]*\})", token):
         if part == "*" or (part.startswith("<") and part.endswith(">")):
