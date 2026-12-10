@@ -4,6 +4,7 @@ import subprocess
 import sys
 import tempfile
 
+SHA = "0123456789abcdef0123456789abcdef01234567"
 CHECKER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "comment_check.py")
 
 DIRTY = [
@@ -28,6 +29,15 @@ DIRTY = [
      "modules/m/justfile", 4),
     ("workflow yaml", {".github/workflows/main.yaml": "name: ci\non: push\njobs:\n  a:\n    # note\n    runs-on: x\n"},
      ".github/workflows/main.yaml", 5),
+    ("hadolint directive with trailing text", {"modules/m/Dockerfile": "FROM scratch\n# hadolint ignore=DL3008 # pin later\nRUN true\n"},
+     "modules/m/Dockerfile", 2),
+    ("uses pinned to a tag with version marker", {".github/workflows/pin.yaml": "jobs:\n  a:\n    steps:\n      - uses: actions/checkout@v4 # v4\n"},
+     ".github/workflows/pin.yaml", 4),
+    ("uses pinned to a short sha with version marker", {".github/workflows/short.yaml": "jobs:\n  a:\n    steps:\n      - uses: actions/checkout@0123456 # v4\n"},
+     ".github/workflows/short.yaml", 4),
+    ("uses pinned to a sha with non-version text", {".github/workflows/sha.yaml": "jobs:\n  a:\n    steps:\n      - uses: actions/checkout@" + SHA + " # pinned for safety\n"},
+     ".github/workflows/sha.yaml", 4),
+    ("version marker on a line that is not uses", {"e.yaml": "image: x\ntag: abc # v4\n"}, "e.yaml", 2),
     ("workflow without yaml extension", {".github/workflows/extra": "name: ci\n# note\n"}, ".github/workflows/extra", 2),
 ]
 
@@ -71,6 +81,9 @@ CLEAN = {
         "RUN echo \"a # b\"\n"
         "ENV URL=https://example.com/#x\n"
         "LABEL c=\"#1\"\n"
+        "# hadolint ignore=DL3008,DL3015\n"
+        "RUN true\n"
+        "# hadolint global ignore=DL3059\n"
     ),
     "modules/m/Dockerfile": "FROM scratch\nRUN echo '#x'\n",
     "justfile": (
@@ -93,6 +106,8 @@ CLEAN = {
         "    steps:\n"
         "      - uses: actions/checkout@v7\n"
         "      - run: echo \"needs # results\"\n"
+        "      - uses: actions/setup-python@" + SHA + " # v5\n"
+        "      - uses: actions/cache@" + SHA + " # v4.2.2\n"
     ),
 }
 
@@ -102,6 +117,14 @@ VENDORED = {
     ".base/Dockerfile": "FROM scratch\n# vendored note\n",
     ".base/sub/p.xml": "<a><!-- vendored --></a>\n",
     ".base/c.toml": "# vendored note\n",
+}
+
+BUILD_OUTPUT = {
+    "target/a.toml": "# build output\n",
+    "modules/m/target/debug/b.yaml": "# build output\n",
+    "modules/m/core/target/Dockerfile": "FROM scratch\n# build output\n",
+    ".git/c.yaml": "# git data\n",
+    ".git/modules/x/justfile": "# git data\n",
 }
 
 results = []
@@ -169,6 +192,14 @@ def t_vendored_skipped():
     return rc == 0 and ".base" not in out, "exit %d with comments only under .base/: %s" % (rc, out.strip()[-400:])
 
 
+def t_build_output_and_git_skipped():
+    files = dict(CLEAN)
+    files.update(BUILD_OUTPUT)
+    rc, out = run_on(files)
+    leaked = [p for p in BUILD_OUTPUT if p in out]
+    return rc == 0 and not leaked, "exit %d with comments only under .git/ and target/: %s" % (rc, out.strip()[-400:])
+
+
 def t_empty_root_passes():
     rc, out = run_on({})
     return rc == 0, "exit %d on an empty tree: %s" % (rc, out.strip()[-400:])
@@ -178,8 +209,9 @@ CHECKS = [("checker tests/ci/comment_check.py exists", t_checker_exists)]
 CHECKS += [("dirty fixture fails, lists file:line: " + d, dirty_case(fx, rel, line)) for d, fx, rel, line in DIRTY]
 CHECKS += [
     ("dirty fixtures together: every file:line listed", t_all_dirty_listed),
-    ("clean fixture passes (strings with #, shebang, # syntax=, SPDX)", t_clean_passes),
+    ("clean fixture passes (strings with #, shebang, # syntax=, SPDX, hadolint, sha-pinned uses # vN)", t_clean_passes),
     ("comments under .base/ are skipped", t_vendored_skipped),
+    ("comments under .git/ and any target/ are skipped", t_build_output_and_git_skipped),
     ("empty tree passes", t_empty_root_passes),
 ]
 
