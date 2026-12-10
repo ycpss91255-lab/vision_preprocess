@@ -39,7 +39,7 @@ port 與 `module.toml` 一致；topic 名稱由參數 `topics.<dir>.<port>` 決�
 
 | 指令 | 行為 |
 |---|---|
-| `ONCE(r)` | 回報 `STARTED`；取最近一組差距不超過 `tolerance_ns` 的三者，以 `request_id = r` 發布一則 `Frame`，回報 `DONE`。找不到時回報 `FAILED`，不會卡住 |
+| `ONCE(r)` | 回報 `STARTED`；取最近一組差距不超過 `tolerance_ns` 的三者，以 `request_id = r` 發布一則 `Frame`，回報 `DONE`。找不到時回報 `FAILED`，不會卡住。`max_age_ns` > 0 時，若這組的年齡（node 的 ROS clock 現在時間減 color 時間戳，支援 sim time）超過 `max_age_ns` 也回報 `FAILED`；等於上限仍成功，color 時間戳晚於現在時間不算過期 |
 | `CONTINUOUS(r)` | 回報 `STARTED`；之後每湊出新的一組就發布一則 `Frame`，`request_id` 都是 `r`（啟動持續模式的請求編號，G6） |
 | `STOP` | 停止持續模式、回報 `DONE`；之後不再發布 |
 
@@ -49,6 +49,7 @@ port 與 `module.toml` 一致；topic 名稱由參數 `topics.<dir>.<port>` 決�
 |---|---|
 | 有輸入從沒收到過（NoInput） | `no input received for: <缺的輸入>`，例 `no input received for: color, depth, camera_info` |
 | 每一組的差距都超過容許值（ToleranceExceeded） | `no timestamp-matched set: best spread <差距> ns exceeds tolerance <容許值> ns` |
+| 配成的一組年齡超過上限（Stale） | `matched set is stale: age <年齡> ns exceeds max age <上限> ns` |
 | 發布失敗 | `output 'frame': publish failed: <錯誤>` |
 
 其餘情況由整合套件處理：持續模式中收到 `ONCE` 回報 `FAILED`（`step is running continuously`）、持續模式中再收 `CONTINUOUS` 先結束舊的再開始新的、未知 mode 回報 `FAILED`。持續模式中的發布錯誤只寫 log，不回報 `FAILED`。
@@ -61,6 +62,7 @@ port 與 `module.toml` 一致；topic 名稱由參數 `topics.<dir>.<port>` 決�
 |---|---|---|
 | `tolerance_ns` | `10000000` | 一組三者時間戳差距（最大減最小，ns）的上限，≥ 0。10 ms 為暫定值，待 #1 確認 |
 | `buffer_size` | `10` | 每個輸入保留的訊息數，≥ 1；超過時丟最舊的 |
+| `max_age_ns` | `0` | ONCE 配成的一組的年齡（現在時間減 color 時間戳，ns）上限，≥ 0；`0` 表示不檢查。CONTINUOUS 不受影響 |
 | `scheduler.step` | `frame_source` | 本 node 的步驟名稱（`[[step]].name`）；由部署參數檔覆蓋 |
 | `scheduler.node` | `/vision/pipeline_scheduler` | 排程器的絕對 node 名稱；由部署參數檔覆蓋 |
 | `scheduler.wiring.enabled` | `true` | 是否套用排程器的接線公告（第 4 層） |
