@@ -431,3 +431,56 @@ fn older_sets_without_continuous_report_no_backstep() {
     assert_eq!(src.take_backstep(), None);
     assert_eq!(src.once("r1").expect("matched").stamp_ns, 200);
 }
+
+fn with_buffer(tolerance_ns: u64, buffer_size: usize) -> Source {
+    FrameSource::new(Config {
+        tolerance_ns,
+        buffer_size,
+    })
+    .expect("valid config")
+}
+
+fn feed_late_depth_then_newer_depths(src: &mut Source) {
+    src.push_color(s(100, "color-100"));
+    src.push_camera_info(s(100, "info-100"));
+    src.push_color(s(200, "color-200"));
+    src.push_depth(s(200, "depth-200"));
+    src.push_camera_info(s(200, "info-200"));
+    src.push_depth(s(100, "depth-100"));
+    src.push_depth(s(300, "depth-300"));
+    src.push_depth(s(301, "depth-301"));
+}
+
+#[test]
+fn continuous_publishes_do_not_change_once_falling_back_to_an_older_color() {
+    let mut idle = with_buffer(10, 3);
+    feed_late_depth_then_newer_depths(&mut idle);
+
+    let mut running = with_buffer(10, 3);
+    running.start_continuous("cont");
+    feed_late_depth_then_newer_depths(&mut running);
+
+    let expected = idle.once("r1").expect("older color 100 still matches");
+    assert_eq!(expected.stamp_ns, 100);
+    assert_eq!(running.once("r1"), Ok(expected));
+    assert_eq!(running.take_backstep(), None);
+}
+
+#[test]
+fn sets_buffered_before_a_publish_do_not_count_as_a_backstep() {
+    let mut src = source(10);
+    src.push_color(s(100, "color-100"));
+    src.push_depth(s(100, "depth-100"));
+    src.push_camera_info(s(100, "info-100"));
+    src.push_color(s(200, "color-200"));
+    src.push_depth(s(200, "depth-200"));
+    src.push_camera_info(s(200, "info-200"));
+    src.start_continuous("cont");
+
+    let frame = src.push_depth(s(200, "depth-200b")).expect("newest set");
+    assert_eq!(frame.stamp_ns, 200);
+    assert!(src.push_depth(s(201, "depth-201")).is_none());
+    assert!(src.push_camera_info(s(201, "info-201")).is_none());
+    assert_eq!(src.take_backstep(), None);
+    assert_eq!(src.once("r1").expect("matched").stamp_ns, 200);
+}
