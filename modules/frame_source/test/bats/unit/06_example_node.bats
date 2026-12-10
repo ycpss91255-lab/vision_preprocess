@@ -115,6 +115,22 @@ for n in walk(yaml.safe_load(open(sys.argv[1]))["/**"]["ros__parameters"], ""):
   grep -qF buffer_size <<<"${output}"
 }
 
+@test "a param file without max_age_ns: node fails naming it" {
+  require_build
+  local f="${BATS_TEST_TMPDIR}/partial.param.yaml"
+  param_edit "$(repo_params)" "${f}" max_age_ns
+  start_fails --params-file "${f}"
+  exited_by_itself
+  grep -qF max_age_ns <<<"${output}"
+}
+
+@test "a negative max_age_ns at start: node fails naming it" {
+  require_build
+  start_fails --params-file "$(repo_params)" -p max_age_ns:=-1
+  exited_by_itself
+  grep -qF max_age_ns <<<"${output}"
+}
+
 @test "a negative tolerance_ns at start: node fails naming it" {
   require_build
   start_fails --params-file "$(repo_params)" -p tolerance_ns:=-1
@@ -151,6 +167,7 @@ for n in walk(yaml.safe_load(open(sys.argv[1]))["/**"]["ros__parameters"], ""):
   echo "${output}"
   [ "${status}" -eq 0 ]
   grep -q tolerance_ns <<<"${output}" || { echo "param list shows no tolerance_ns"; false; }
+  grep -q max_age_ns <<<"${output}" || { echo "param list shows no max_age_ns"; false; }
   if grep -q processing <<<"${output}"; then echo "has processing.*"; false; fi
   if grep -qE '\.data$' <<<"${output}"; then echo "has a data port parameter"; false; fi
 }

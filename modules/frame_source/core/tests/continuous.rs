@@ -2,10 +2,13 @@ use frame_source_core::{Backstep, Config, FrameSource, Stamped};
 
 type Source = FrameSource<&'static str, &'static str, &'static str>;
 
+const NOW_NS: i64 = 1_000_000;
+
 fn source(tolerance_ns: u64) -> Source {
     FrameSource::new(Config {
         tolerance_ns,
         buffer_size: 8,
+        max_age_ns: 0,
     })
     .expect("valid config")
 }
@@ -173,7 +176,7 @@ fn once_during_continuous_uses_its_own_id_and_continuous_keeps_its_id() {
     let first = src.push_camera_info(s(100, "info-100")).expect("first set");
     assert_eq!(first.request_id, "cont");
 
-    let once = src.once("req-x").expect("once still works");
+    let once = src.once("req-x", NOW_NS).expect("once still works");
     assert_eq!(once.request_id, "req-x");
     assert_eq!(once.stamp_ns, 100);
 
@@ -483,4 +486,24 @@ fn sets_buffered_before_a_publish_do_not_count_as_a_backstep() {
     assert!(src.push_camera_info(s(201, "info-201")).is_none());
     assert_eq!(src.take_backstep(), None);
     assert_eq!(src.once("r1").expect("matched").stamp_ns, 200);
+}
+
+#[test]
+fn continuous_publishes_regardless_of_max_age() {
+    let mut src = FrameSource::new(Config {
+        tolerance_ns: 10,
+        buffer_size: 8,
+        max_age_ns: 1,
+    })
+    .expect("valid config");
+    src.start_continuous("cont");
+    src.push_color(s(100, "color-100"));
+    src.push_depth(s(100, "depth-100"));
+
+    let frame = src
+        .push_camera_info(s(100, "info-100"))
+        .expect("continuous has no age check");
+
+    assert_eq!(frame.request_id, "cont");
+    assert_eq!(frame.stamp_ns, 100);
 }

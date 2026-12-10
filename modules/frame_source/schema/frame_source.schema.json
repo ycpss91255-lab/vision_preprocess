@@ -99,6 +99,11 @@
           "minimum": 1,
           "description": "Messages kept per input; the oldest is dropped beyond this."
         },
+        "max_age_ns": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Largest accepted ONCE set age (now - color stamp, ns); 0 disables the check."
+        },
         "scheduler": {
           "$ref": "#/definitions/scheduler"
         },
@@ -190,6 +195,7 @@
       "required": [
         "tolerance_ns",
         "buffer_size",
+        "max_age_ns",
         "scheduler",
         "topics",
         "qos"

@@ -9,6 +9,7 @@ fn source() -> Source {
     FrameSource::new(Config {
         tolerance_ns: 10,
         buffer_size: 4,
+        max_age_ns: 0,
     })
     .expect("valid config")
 }

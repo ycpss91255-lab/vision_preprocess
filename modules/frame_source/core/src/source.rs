@@ -64,8 +64,17 @@ impl<C: Clone, D: Clone, I: Clone> FrameSource<C, D, I> {
         self.publish_if_new()
     }
 
-    pub fn once(&mut self, request_id: &str) -> Result<Frame<C, D, I>, Failure> {
-        Ok(self.latest_match()?.to_frame(request_id.to_string()))
+    pub fn once(&mut self, request_id: &str, now_ns: StampNs) -> Result<Frame<C, D, I>, Failure> {
+        let latest = self.latest_match()?;
+        let stamp_ns = latest.stamp_ns();
+        let max_age_ns = self.config.max_age_ns;
+        if max_age_ns > 0 && now_ns > stamp_ns {
+            let age_ns = now_ns.abs_diff(stamp_ns);
+            if age_ns > max_age_ns {
+                return Err(Failure::Stale { age_ns, max_age_ns });
+            }
+        }
+        Ok(latest.to_frame(request_id.to_string()))
     }
 
     pub fn start_continuous(&mut self, request_id: &str) {

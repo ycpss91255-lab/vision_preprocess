@@ -44,9 +44,9 @@ impl Hooks {
         frame.map(to_msg)
     }
 
-    pub fn on_once(&mut self, request_id: &str) -> Result<Frame, String> {
+    pub fn on_once(&mut self, request_id: &str, now_ns: StampNs) -> Result<Frame, String> {
         self.source
-            .once(request_id)
+            .once(request_id, now_ns)
             .map(to_msg)
             .map_err(|f| f.to_string())
     }

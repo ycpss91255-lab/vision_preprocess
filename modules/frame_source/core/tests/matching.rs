@@ -2,10 +2,13 @@ use frame_source_core::{Config, Failure, FrameSource, Input, Stamped};
 
 type Source = FrameSource<&'static str, &'static str, &'static str>;
 
+const NOW_NS: i64 = 1_000_000;
+
 fn source(tolerance_ns: u64, buffer_size: usize) -> Source {
     FrameSource::new(Config {
         tolerance_ns,
         buffer_size,
+        max_age_ns: 0,
     })
     .expect("valid config")
 }
@@ -15,7 +18,7 @@ fn s<T>(stamp_ns: i64, data: T) -> Stamped<T> {
 }
 
 fn expect_failure(src: &mut Source) -> Failure {
-    match src.once("req") {
+    match src.once("req", NOW_NS) {
         Ok(frame) => panic!(
             "expected failure, got frame stamp {} color {:?} depth {:?} info {:?}",
             frame.stamp_ns, frame.color, frame.depth, frame.camera_info
@@ -32,7 +35,9 @@ fn match_minimises_whole_set_spread_not_each_input_closest_to_color() {
     src.push_depth(s(6, "depth-6"));
     src.push_camera_info(s(7, "info-7"));
 
-    let frame = src.once("req").expect("set {0, 6, 7} is within tolerance");
+    let frame = src
+        .once("req", NOW_NS)
+        .expect("set {0, 6, 7} is within tolerance");
 
     assert_eq!(frame.stamp_ns, 0);
     assert_eq!(frame.depth, "depth-6");
@@ -47,7 +52,10 @@ fn two_depths_with_same_stamp_pick_the_later_buffered() {
     src.push_depth(s(100, "depth-second"));
     src.push_camera_info(s(100, "info-100"));
 
-    assert_eq!(src.once("req").expect("frame").depth, "depth-second");
+    assert_eq!(
+        src.once("req", NOW_NS).expect("frame").depth,
+        "depth-second"
+    );
 }
 
 #[test]
@@ -58,7 +66,10 @@ fn two_camera_infos_with_same_stamp_pick_the_later_buffered() {
     src.push_camera_info(s(100, "info-first"));
     src.push_camera_info(s(100, "info-second"));
 
-    assert_eq!(src.once("req").expect("frame").camera_info, "info-second");
+    assert_eq!(
+        src.once("req", NOW_NS).expect("frame").camera_info,
+        "info-second"
+    );
 }
 
 #[test]
@@ -69,7 +80,10 @@ fn two_colors_with_same_stamp_pick_the_later_buffered() {
     src.push_depth(s(100, "depth-100"));
     src.push_camera_info(s(100, "info-100"));
 
-    assert_eq!(src.once("req").expect("frame").color, "color-second");
+    assert_eq!(
+        src.once("req", NOW_NS).expect("frame").color,
+        "color-second"
+    );
 }
 
 #[test]
@@ -80,7 +94,7 @@ fn equally_distant_depths_with_equal_spread_pick_the_later_buffered_990_then_101
     src.push_depth(s(1_010, "depth-1010"));
     src.push_camera_info(s(1_000, "info-1000"));
 
-    assert_eq!(src.once("req").expect("frame").depth, "depth-1010");
+    assert_eq!(src.once("req", NOW_NS).expect("frame").depth, "depth-1010");
 }
 
 #[test]
@@ -91,7 +105,7 @@ fn equally_distant_depths_with_equal_spread_pick_the_later_buffered_1010_then_99
     src.push_depth(s(990, "depth-990"));
     src.push_camera_info(s(1_000, "info-1000"));
 
-    assert_eq!(src.once("req").expect("frame").depth, "depth-990");
+    assert_eq!(src.once("req", NOW_NS).expect("frame").depth, "depth-990");
 }
 
 #[test]
@@ -140,7 +154,7 @@ fn negative_stamps_match_within_tolerance() {
     src.push_depth(s(-1_005, "depth-m1005"));
     src.push_camera_info(s(-995, "info-m995"));
 
-    let frame = src.once("req").expect("frame");
+    let frame = src.once("req", NOW_NS).expect("frame");
 
     assert_eq!(frame.stamp_ns, -1_000);
     assert_eq!(frame.depth, "depth-m1005");
@@ -175,7 +189,10 @@ fn depth_buffer_drops_oldest_beyond_buffer_size() {
         src.push_camera_info(s(100, "info-100"));
     }
 
-    assert_eq!(kept.once("req").expect("depth-100 kept").depth, "depth-100");
+    assert_eq!(
+        kept.once("req", NOW_NS).expect("depth-100 kept").depth,
+        "depth-100"
+    );
     assert_eq!(
         expect_failure(&mut evicted),
         Failure::ToleranceExceeded {
@@ -198,7 +215,7 @@ fn camera_info_buffer_drops_oldest_beyond_buffer_size() {
     }
 
     assert_eq!(
-        kept.once("req").expect("info-100 kept").camera_info,
+        kept.once("req", NOW_NS).expect("info-100 kept").camera_info,
         "info-100"
     );
     assert_eq!(
@@ -216,7 +233,7 @@ fn buffer_size_one_keeps_only_the_latest_message_per_input() {
     src.push_color(s(100, "color-100"));
     src.push_depth(s(100, "depth-100"));
     src.push_camera_info(s(100, "info-100"));
-    assert_eq!(src.once("req").expect("frame").color, "color-100");
+    assert_eq!(src.once("req", NOW_NS).expect("frame").color, "color-100");
 
     src.push_color(s(200, "color-200"));
     assert_eq!(
@@ -229,7 +246,7 @@ fn buffer_size_one_keeps_only_the_latest_message_per_input() {
 
     src.push_depth(s(200, "depth-200"));
     src.push_camera_info(s(200, "info-200"));
-    let frame = src.once("req").expect("frame");
+    let frame = src.once("req", NOW_NS).expect("frame");
     assert_eq!(frame.stamp_ns, 200);
     assert_eq!(frame.depth, "depth-200");
     assert_eq!(frame.camera_info, "info-200");

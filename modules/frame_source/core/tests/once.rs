@@ -2,10 +2,13 @@ use frame_source_core::{Config, ConfigError, Failure, FrameSource, Input, Stampe
 
 type Source = FrameSource<&'static str, &'static str, &'static str>;
 
+const NOW_NS: i64 = 1_000_000;
+
 fn source(tolerance_ns: u64, buffer_size: usize) -> Source {
     FrameSource::new(Config {
         tolerance_ns,
         buffer_size,
+        max_age_ns: 0,
     })
     .expect("valid config")
 }
@@ -15,7 +18,7 @@ fn s<T>(stamp_ns: i64, data: T) -> Stamped<T> {
 }
 
 fn expect_failure(src: &mut Source, id: &str) -> Failure {
-    match src.once(id) {
+    match src.once(id, NOW_NS) {
         Ok(frame) => panic!(
             "expected failure, got frame with stamp {} (color {:?})",
             frame.stamp_ns, frame.color
@@ -29,6 +32,7 @@ fn zero_buffer_size_is_rejected_with_config_error() {
     let result = Source::new(Config {
         tolerance_ns: 10,
         buffer_size: 0,
+        max_age_ns: 0,
     });
     assert!(matches!(result, Err(ConfigError::ZeroBufferSize)));
 }
@@ -40,7 +44,7 @@ fn once_with_one_matching_message_per_input_returns_frame_with_request_id_stamp_
     src.push_depth(s(5_000, "depth-5000"));
     src.push_camera_info(s(5_000, "info-5000"));
 
-    let frame = src.once("req-1").expect("frame");
+    let frame = src.once("req-1", NOW_NS).expect("frame");
 
     assert_eq!(frame.request_id, "req-1");
     assert_eq!(frame.stamp_ns, 5_000);
@@ -125,7 +129,7 @@ fn once_with_spread_exactly_equal_to_tolerance_succeeds() {
     src.push_camera_info(s(1_050, "info-1050"));
 
     let frame = src
-        .once("req-edge")
+        .once("req-edge", NOW_NS)
         .expect("boundary spread must be accepted");
 
     assert_eq!(frame.request_id, "req-edge");
@@ -141,7 +145,7 @@ fn once_with_zero_tolerance_and_identical_stamps_succeeds() {
     src.push_depth(s(7_000, "depth-7000"));
     src.push_camera_info(s(7_000, "info-7000"));
 
-    let frame = src.once("req-0").expect("frame");
+    let frame = src.once("req-0", NOW_NS).expect("frame");
 
     assert_eq!(frame.stamp_ns, 7_000);
     assert_eq!(frame.color, "color-7000");
@@ -158,7 +162,7 @@ fn once_picks_newest_color_that_has_a_matching_set() {
     src.push_camera_info(s(200, "info-200"));
     src.push_camera_info(s(300, "info-300"));
 
-    let frame = src.once("req-1").expect("frame");
+    let frame = src.once("req-1", NOW_NS).expect("frame");
 
     assert_eq!(frame.stamp_ns, 300);
     assert_eq!(frame.color, "color-300");
@@ -175,7 +179,7 @@ fn once_falls_back_to_previous_color_when_newest_color_has_no_matching_depth() {
     src.push_camera_info(s(100, "info-100"));
     src.push_camera_info(s(200, "info-200"));
 
-    let frame = src.once("req-1").expect("frame");
+    let frame = src.once("req-1", NOW_NS).expect("frame");
 
     assert_eq!(frame.stamp_ns, 100);
     assert_eq!(frame.color, "color-100");
@@ -193,7 +197,7 @@ fn once_for_a_given_color_picks_closest_depth_and_camera_info() {
     src.push_camera_info(s(960, "info-960"));
     src.push_camera_info(s(998, "info-998"));
 
-    let frame = src.once("req-1").expect("frame");
+    let frame = src.once("req-1", NOW_NS).expect("frame");
 
     assert_eq!(frame.depth, "depth-1005");
     assert_eq!(frame.camera_info, "info-998");
@@ -211,7 +215,9 @@ fn buffer_keeps_only_newest_buffer_size_messages_and_drops_oldest() {
         src.push_camera_info(s(100, "info-100"));
     }
 
-    let frame = kept.once("req-kept").expect("color-100 still buffered");
+    let frame = kept
+        .once("req-kept", NOW_NS)
+        .expect("color-100 still buffered");
     assert_eq!(frame.color, "color-100");
 
     assert_eq!(
@@ -230,4 +236,148 @@ fn push_returns_none_when_not_in_continuous_mode() {
     assert!(src.push_color(s(5_000, "color-5000")).is_none());
     assert!(src.push_depth(s(5_000, "depth-5000")).is_none());
     assert!(src.push_camera_info(s(5_000, "info-5000")).is_none());
+}
+
+fn aged_source(max_age_ns: u64) -> Source {
+    FrameSource::new(Config {
+        tolerance_ns: 100,
+        buffer_size: 4,
+        max_age_ns,
+    })
+    .expect("valid config")
+}
+
+fn push_set(src: &mut Source, color_ns: i64, depth_ns: i64, info_ns: i64) {
+    src.push_color(s(color_ns, "color"));
+    src.push_depth(s(depth_ns, "depth"));
+    src.push_camera_info(s(info_ns, "info"));
+}
+
+#[test]
+fn once_with_zero_max_age_ignores_age_of_an_old_set() {
+    let mut src = aged_source(0);
+    push_set(&mut src, 1_000, 1_000, 1_000);
+
+    let frame = src
+        .once("req-old", i64::MAX)
+        .expect("max_age_ns 0 disables the age check");
+
+    assert_eq!(frame.request_id, "req-old");
+    assert_eq!(frame.stamp_ns, 1_000);
+}
+
+#[test]
+fn once_with_set_older_than_max_age_fails_with_stale_age_and_max_age() {
+    let mut src = aged_source(500);
+    push_set(&mut src, 1_000, 1_000, 1_000);
+
+    let failure = match src.once("req-stale", 1_501) {
+        Ok(frame) => panic!("expected stale failure, got frame {}", frame.stamp_ns),
+        Err(f) => f,
+    };
+
+    assert_eq!(
+        failure,
+        Failure::Stale {
+            age_ns: 501,
+            max_age_ns: 500
+        }
+    );
+}
+
+#[test]
+fn once_stale_message_states_age_and_max_age() {
+    let mut src = aged_source(500);
+    push_set(&mut src, 1_000, 1_000, 1_000);
+
+    let message = src
+        .once("req-stale", 2_234)
+        .expect_err("age 1234 ns > 500 ns")
+        .to_string();
+
+    assert!(message.contains("1234"), "message lacks age: {message}");
+    assert!(message.contains("500"), "message lacks max age: {message}");
+}
+
+#[test]
+fn once_with_age_exactly_equal_to_max_age_succeeds() {
+    let mut src = aged_source(500);
+    push_set(&mut src, 1_000, 1_000, 1_000);
+
+    let frame = src
+        .once("req-edge", 1_500)
+        .expect("age equal to max_age_ns must be accepted");
+
+    assert_eq!(frame.request_id, "req-edge");
+    assert_eq!(frame.stamp_ns, 1_000);
+}
+
+#[test]
+fn once_with_age_below_max_age_succeeds() {
+    let mut src = aged_source(500);
+    push_set(&mut src, 1_000, 1_000, 1_000);
+
+    let frame = src.once("req-fresh", 1_200).expect("age 200 ns <= 500 ns");
+
+    assert_eq!(frame.stamp_ns, 1_000);
+}
+
+#[test]
+fn once_age_is_measured_from_the_color_stamp_of_the_matched_set() {
+    let mut src = aged_source(500);
+    push_set(&mut src, 1_000, 1_080, 1_060);
+
+    let failure = src
+        .once("req-color", 1_520)
+        .expect_err("color age 520 ns > 500 ns");
+
+    assert_eq!(
+        failure,
+        Failure::Stale {
+            age_ns: 520,
+            max_age_ns: 500
+        }
+    );
+}
+
+#[test]
+fn once_with_color_stamp_after_now_is_not_stale() {
+    let mut src = aged_source(500);
+    push_set(&mut src, 5_000, 5_000, 5_000);
+
+    let frame = src
+        .once("req-future", 1_000)
+        .expect("a negative age does not exceed max_age_ns");
+
+    assert_eq!(frame.stamp_ns, 5_000);
+}
+
+#[test]
+fn once_matching_failure_is_reported_before_the_age_check() {
+    let mut src = aged_source(500);
+    src.push_color(s(1_000, "color"));
+    src.push_camera_info(s(1_000, "info"));
+
+    assert_eq!(
+        src.once("req-missing", 1_000_000)
+            .expect_err("depth missing"),
+        Failure::NoInput {
+            missing: vec![Input::Depth]
+        }
+    );
+}
+
+#[test]
+fn once_age_across_the_full_stamp_range_does_not_overflow() {
+    let mut src = aged_source(1);
+    push_set(&mut src, i64::MIN, i64::MIN, i64::MIN);
+
+    assert_eq!(
+        src.once("req-range", i64::MAX)
+            .expect_err("age u64::MAX ns > 1 ns"),
+        Failure::Stale {
+            age_ns: u64::MAX,
+            max_age_ns: 1
+        }
+    );
 }

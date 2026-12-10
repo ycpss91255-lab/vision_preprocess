@@ -2,6 +2,7 @@
   ros__parameters:
     tolerance_ns: 10000000
     buffer_size: 10
+    max_age_ns: 0
     scheduler:
       step: frame_source
       node: /vision/pipeline_scheduler

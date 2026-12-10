@@ -5,7 +5,7 @@ import sys
 import tomli
 import yaml
 
-DOCUMENTED = re.compile(r"^(tolerance_ns|buffer_size|scheduler\..+)$")
+DOCUMENTED = re.compile(r"^(tolerance_ns|buffer_size|max_age_ns|scheduler\..+)$")
 HEADINGS = {
     "用途": r"用途",
     "輸入輸出": r"輸入(與|和|及)?輸出",
