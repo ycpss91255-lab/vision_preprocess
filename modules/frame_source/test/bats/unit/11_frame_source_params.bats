@@ -112,6 +112,32 @@ accepted() {
   accepted 'p["buffer_size"] = 1'
 }
 
+@test "param file sets max_age_ns to 0 (age check off)" {
+  run param_value max_age_ns
+  echo "${output}"
+  [ "${status}" -eq 0 ]
+  [ "${output}" = "0" ]
+}
+
+@test "schema rejects a param file without max_age_ns" {
+  rejected max_age_ns 'p.pop("max_age_ns", None)'
+}
+
+@test "schema rejects a negative max_age_ns" {
+  rejected max_age_ns 'p["max_age_ns"] = -1'
+}
+
+@test "schema rejects a non-integer max_age_ns (float, string, bool)" {
+  rejected max_age_ns 'p["max_age_ns"] = 1.5'
+  rejected max_age_ns 'p["max_age_ns"] = "0"'
+  rejected max_age_ns 'p["max_age_ns"] = True'
+}
+
+@test "schema accepts max_age_ns 0 and a positive max_age_ns" {
+  accepted 'p["max_age_ns"] = 0'
+  accepted 'p["max_age_ns"] = 500000000'
+}
+
 @test "param file has no template example parameter processing.*" {
   run param_value processing
   echo "${output}"
