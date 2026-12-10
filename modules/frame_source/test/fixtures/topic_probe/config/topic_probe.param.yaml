@@ -1,4 +1,3 @@
-# Repo default parameter file: topic defaults live here, not in code.
 /**:
   ros__parameters:
     topics:

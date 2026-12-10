@@ -13,26 +13,15 @@ log.workspace = true
 frame_source_core.workspace = true
 rclrs.workspace = true
 ros-env.workspace = true
-# Scheduler integration package (StepNode): the node's ports and its
-# ONCE / CONTINUOUS / STOP commands. tests/scheduler_params.rs also checks
-# the repo param file against its parameter names.
 pipeline_scheduler_step.workspace = true
 
-# The node (ROS executable `ros2 run frame_source_ros frame_source`).
 [[bin]]
 name = "frame_source"
 path = "src/main.rs"
 
-# Health check `node_ready <node full name>` (frame_source_ros::ready).
 [[bin]]
 name = "node_ready"
 path = "src/bin/node_ready.rs"
 
-# cargo ament-build copies these directories to
-# share/frame_source_ros/{config,schema,launch}. config/ at the repo root also holds
-# base's component directories, so it is not installed as a whole:
-# share/config/ holds one symlink per top-level config/*.param.yaml (the
-# copy follows them), and the 07 spec fails when one is missing. A file
-# entry would land in share/frame_source_ros/ itself, not in config/.
 [package.metadata.ros]
 install_to_share = ["share/config", "../schema", "../launch"]

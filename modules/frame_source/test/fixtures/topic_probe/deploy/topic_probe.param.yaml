@@ -1,4 +1,3 @@
-# Deployment parameter file: overrides the repo defaults.
 /**:
   ros__parameters:
     topics:
