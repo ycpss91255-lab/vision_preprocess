@@ -116,6 +116,10 @@ DIRTY = [
     ("sh trailing comment shaped like SPDX", {"s/m.sh": "true # SPDX-License-Identifier: MIT\n"}, "s/m.sh", 1),
     ("bash full line", {"s/n.bash": "x=1\n# note\n"}, "s/n.bash", 2),
     ("bash trailing in a function", {"s/o.bash": "f() {\n  local a=1 # note\n}\n"}, "s/o.bash", 2),
+    ("sh after $() with nested quotes inside a string", {"s/p.sh": "x=\"$(echo \"it's\")\"\n# note\n"}, "s/p.sh", 2),
+    ("sh after an arithmetic shift by a variable", {"s/q.sh": "echo $((a<<b))\n# note\n"}, "s/q.sh", 2),
+    ("sh after an (( )) shift by a variable", {"s/r.sh": "(( x << n ))\n# note\n"}, "s/r.sh", 2),
+    ("sh after a heredoc whose word has -", {"s/s.sh": "cat <<END-X\nbody\nEND-X\n# note\n"}, "s/s.sh", 4),
     ("bats full line in a test", {"t/a.bats": "#!/usr/bin/env bats\n\n@test \"x\" {\n  # note\n  run true\n}\n"},
      "t/a.bats", 4),
     ("bats trailing after a test name with #", {"t/b.bats": "@test \"a # b\" { # note\n  true\n}\n"}, "t/b.bats", 1),
@@ -272,6 +276,14 @@ CLEAN = {
         "  local s=\"${1#*.}\"\n"
         "  echo \"${#s}\" $'a # b'\n"
         "}\n"
+    ),
+    "s/c.sh": (
+        "echo \"$(echo \"a # b\")\" \"`echo \"c # d\"`\"\n"
+        "echo ${y:- #z} \"${y:-a #b}\"\n"
+        "[[ $x == a\\ #b ]]\n"
+        "cat <<'EOF.txt'\n"
+        "# inside a heredoc whose word has .\n"
+        "EOF.txt\n"
     ),
     "t/a.bats": (
         "#!/usr/bin/env bats\n"
