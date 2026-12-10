@@ -88,6 +88,8 @@ DIRTY = [
      "src/u.rs", 4),
     ("rust comment after byte string and byte char", {"src/v.rs": "fn a() {\n    let b = (b\"//\", b'\"'); // note\n}\n"},
      "src/v.rs", 2),
+    ("rust comment after c raw string ending in a backslash", {"src/y.rs": "fn a() {\n    let s = cr\"\\\"; // note\n    let t = \"x\";\n}\n"},
+     "src/y.rs", 2),
     ("rust trailing comment shaped like SPDX", {"src/w.rs": "fn a() {} // SPDX-License-Identifier: MIT\n"}, "src/w.rs", 1),
     ("rust test crate comment", {"modules/m/tests/x.rs": "#[test]\nfn t() {\n    // note\n}\n"},
      "modules/m/tests/x.rs", 3),
@@ -115,6 +117,7 @@ CLEAN = {
         "    let hashed = r#\"a \" // b /* c */\"#;\n"
         "    let deep = r##\"x \"# // y\"##;\n"
         "    let bytes = (b\"//\", b'/', br#\"/* z */\"#);\n"
+        "    let cstr = (c\"//\", cr#\"a \" // b /* c */\"#);\n"
         "    let multi = \"first\n"
         "// second\n"
         "/* third */\";\n"
@@ -124,7 +127,7 @@ CLEAN = {
         "    let n = 8 / 2;\n"
         "    let mut m = 8;\n"
         "    m /= 2;\n"
-        "    let _ = (s, url, c, q, e, esc, blk, raw, hashed, deep, bytes, multi, raw_multi, n, m);\n"
+        "    let _ = (s, url, c, q, e, esc, blk, raw, hashed, deep, bytes, cstr, multi, raw_multi, n, m);\n"
         "    \"done\"\n"
         "}\n"
     ),
