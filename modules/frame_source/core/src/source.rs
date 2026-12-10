@@ -8,6 +8,9 @@ pub struct FrameSource<C, D, I> {
     color: VecDeque<Stamped<C>>,
     depth: VecDeque<Stamped<D>>,
     camera_info: VecDeque<Stamped<I>>,
+    behind_color: VecDeque<Stamped<C>>,
+    behind_depth: VecDeque<Stamped<D>>,
+    behind_camera_info: VecDeque<Stamped<I>>,
     continuous_id: Option<String>,
     last_published_ns: Option<StampNs>,
     backstep: Option<Backstep>,
@@ -24,6 +27,9 @@ impl<C: Clone, D: Clone, I: Clone> FrameSource<C, D, I> {
             color: VecDeque::with_capacity(cap),
             depth: VecDeque::with_capacity(cap),
             camera_info: VecDeque::with_capacity(cap),
+            behind_color: VecDeque::new(),
+            behind_depth: VecDeque::new(),
+            behind_camera_info: VecDeque::new(),
             continuous_id: None,
             last_published_ns: None,
             backstep: None,
@@ -31,16 +37,29 @@ impl<C: Clone, D: Clone, I: Clone> FrameSource<C, D, I> {
     }
 
     pub fn push_color(&mut self, msg: Stamped<C>) -> Option<Frame<C, D, I>> {
+        if self.is_behind_last(msg.stamp_ns) {
+            push_bounded(&mut self.behind_color, msg.clone(), self.config.buffer_size);
+        }
         push_bounded(&mut self.color, msg, self.config.buffer_size);
         self.publish_if_new()
     }
 
     pub fn push_depth(&mut self, msg: Stamped<D>) -> Option<Frame<C, D, I>> {
+        if self.is_behind_last(msg.stamp_ns) {
+            push_bounded(&mut self.behind_depth, msg.clone(), self.config.buffer_size);
+        }
         push_bounded(&mut self.depth, msg, self.config.buffer_size);
         self.publish_if_new()
     }
 
     pub fn push_camera_info(&mut self, msg: Stamped<I>) -> Option<Frame<C, D, I>> {
+        if self.is_behind_last(msg.stamp_ns) {
+            push_bounded(
+                &mut self.behind_camera_info,
+                msg.clone(),
+                self.config.buffer_size,
+            );
+        }
         push_bounded(&mut self.camera_info, msg, self.config.buffer_size);
         self.publish_if_new()
     }
@@ -61,6 +80,12 @@ impl<C: Clone, D: Clone, I: Clone> FrameSource<C, D, I> {
         self.backstep.take()
     }
 
+    fn is_behind_last(&self, stamp_ns: StampNs) -> bool {
+        self.last_published_ns.is_some_and(|last| {
+            stamp_ns < last && last.abs_diff(stamp_ns) > self.config.tolerance_ns
+        })
+    }
+
     fn latest_match(&self) -> Result<Match<'_, C, D, I>, Failure> {
         find_match(
             &self.color,
@@ -73,59 +98,41 @@ impl<C: Clone, D: Clone, I: Clone> FrameSource<C, D, I> {
     fn publish_if_new(&mut self) -> Option<Frame<C, D, I>> {
         let request_id = self.continuous_id.clone()?;
         let latest = self.latest_match().ok()?;
-        let stamp_ns = latest.stamp_ns();
         match self.last_published_ns {
-            Some(last) if stamp_ns <= last => self.publish_backstep(request_id, last),
+            Some(last) if latest.stamp_ns() <= last => self.publish_backstep(request_id, last),
             _ => {
                 let frame = latest.to_frame(request_id);
-                self.last_published_ns = Some(stamp_ns);
-                self.drop_behind(stamp_ns);
-                Some(frame)
+                self.publish(frame)
             }
         }
     }
 
     fn publish_backstep(&mut self, request_id: String, last: StampNs) -> Option<Frame<C, D, I>> {
-        let tol = self.config.tolerance_ns;
-        let color = behind(&self.color, last, tol);
-        let depth = behind(&self.depth, last, tol);
-        let camera_info = behind(&self.camera_info, last, tol);
-        let frame = find_match(&color, &depth, &camera_info, tol)
-            .ok()?
-            .to_frame(request_id);
+        let frame = find_match(
+            &self.behind_color,
+            &self.behind_depth,
+            &self.behind_camera_info,
+            self.config.tolerance_ns,
+        )
+        .ok()?
+        .to_frame(request_id);
         self.backstep = Some(Backstep {
             previous_ns: last,
             current_ns: frame.stamp_ns,
         });
-        self.last_published_ns = Some(frame.stamp_ns);
         self.color.clear();
         self.depth.clear();
         self.camera_info.clear();
+        self.publish(frame)
+    }
+
+    fn publish(&mut self, frame: Frame<C, D, I>) -> Option<Frame<C, D, I>> {
+        self.last_published_ns = Some(frame.stamp_ns);
+        self.behind_color.clear();
+        self.behind_depth.clear();
+        self.behind_camera_info.clear();
         Some(frame)
     }
-
-    fn drop_behind(&mut self, base: StampNs) {
-        let tol = self.config.tolerance_ns;
-        self.color.retain(|m| !is_behind(m.stamp_ns, base, tol));
-        self.depth.retain(|m| !is_behind(m.stamp_ns, base, tol));
-        self.camera_info
-            .retain(|m| !is_behind(m.stamp_ns, base, tol));
-    }
-}
-
-fn is_behind(stamp_ns: StampNs, base: StampNs, tolerance_ns: u64) -> bool {
-    stamp_ns < base && base.abs_diff(stamp_ns) > tolerance_ns
-}
-
-fn behind<T: Clone>(
-    buf: &VecDeque<Stamped<T>>,
-    base: StampNs,
-    tolerance_ns: u64,
-) -> VecDeque<Stamped<T>> {
-    buf.iter()
-        .filter(|m| is_behind(m.stamp_ns, base, tolerance_ns))
-        .cloned()
-        .collect()
 }
 
 fn push_bounded<T>(buf: &mut VecDeque<Stamped<T>>, msg: Stamped<T>, cap: usize) {
