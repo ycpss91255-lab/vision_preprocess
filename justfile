@@ -8,6 +8,8 @@ test:
 test-ci:
     docker run --rm -u "$(id -u):$(id -g)" -v "{{root}}:/repo:ro" -w /repo \
         {{ci_image}} python3 -I tests/ci/ci_workflow_test.py
+    docker run --rm -u "$(id -u):$(id -g)" -v "{{root}}:/repo:ro" -w /repo {{ci_image}} python3 -I tests/ci/comment_check_test.py
 
 lint:
+    docker run --rm -u "$(id -u):$(id -g)" -v "{{root}}:/repo:ro" -w /repo {{ci_image}} python3 -I tests/ci/comment_check.py /repo
     for j in "{{root}}"/modules/*/justfile; do just -f "$j" lint || exit 1; done
