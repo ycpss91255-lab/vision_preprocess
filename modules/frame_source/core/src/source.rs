@@ -1,15 +1,19 @@
 use std::collections::VecDeque;
 
 use crate::matching::{find_match, Match};
-use crate::{Config, ConfigError, Failure, Frame, StampNs, Stamped};
+use crate::{Backstep, Config, ConfigError, Failure, Frame, StampNs, Stamped};
 
 pub struct FrameSource<C, D, I> {
     config: Config,
     color: VecDeque<Stamped<C>>,
     depth: VecDeque<Stamped<D>>,
     camera_info: VecDeque<Stamped<I>>,
+    behind_color: VecDeque<Stamped<C>>,
+    behind_depth: VecDeque<Stamped<D>>,
+    behind_camera_info: VecDeque<Stamped<I>>,
     continuous_id: Option<String>,
     last_published_ns: Option<StampNs>,
+    backstep: Option<Backstep>,
 }
 
 impl<C: Clone, D: Clone, I: Clone> FrameSource<C, D, I> {
@@ -23,22 +27,39 @@ impl<C: Clone, D: Clone, I: Clone> FrameSource<C, D, I> {
             color: VecDeque::with_capacity(cap),
             depth: VecDeque::with_capacity(cap),
             camera_info: VecDeque::with_capacity(cap),
+            behind_color: VecDeque::new(),
+            behind_depth: VecDeque::new(),
+            behind_camera_info: VecDeque::new(),
             continuous_id: None,
             last_published_ns: None,
+            backstep: None,
         })
     }
 
     pub fn push_color(&mut self, msg: Stamped<C>) -> Option<Frame<C, D, I>> {
+        if self.is_behind_last(msg.stamp_ns) {
+            push_bounded(&mut self.behind_color, msg.clone(), self.config.buffer_size);
+        }
         push_bounded(&mut self.color, msg, self.config.buffer_size);
         self.publish_if_new()
     }
 
     pub fn push_depth(&mut self, msg: Stamped<D>) -> Option<Frame<C, D, I>> {
+        if self.is_behind_last(msg.stamp_ns) {
+            push_bounded(&mut self.behind_depth, msg.clone(), self.config.buffer_size);
+        }
         push_bounded(&mut self.depth, msg, self.config.buffer_size);
         self.publish_if_new()
     }
 
     pub fn push_camera_info(&mut self, msg: Stamped<I>) -> Option<Frame<C, D, I>> {
+        if self.is_behind_last(msg.stamp_ns) {
+            push_bounded(
+                &mut self.behind_camera_info,
+                msg.clone(),
+                self.config.buffer_size,
+            );
+        }
         push_bounded(&mut self.camera_info, msg, self.config.buffer_size);
         self.publish_if_new()
     }
@@ -64,6 +85,16 @@ impl<C: Clone, D: Clone, I: Clone> FrameSource<C, D, I> {
         self.continuous_id = None;
     }
 
+    pub fn take_backstep(&mut self) -> Option<Backstep> {
+        self.backstep.take()
+    }
+
+    fn is_behind_last(&self, stamp_ns: StampNs) -> bool {
+        self.last_published_ns.is_some_and(|last| {
+            stamp_ns < last && last.abs_diff(stamp_ns) > self.config.tolerance_ns
+        })
+    }
+
     fn latest_match(&self) -> Result<Match<'_, C, D, I>, Failure> {
         find_match(
             &self.color,
@@ -74,14 +105,41 @@ impl<C: Clone, D: Clone, I: Clone> FrameSource<C, D, I> {
     }
 
     fn publish_if_new(&mut self) -> Option<Frame<C, D, I>> {
-        let request_id = self.continuous_id.as_ref()?;
+        let request_id = self.continuous_id.clone()?;
         let latest = self.latest_match().ok()?;
-        let stamp_ns = latest.stamp_ns();
-        if self.last_published_ns.is_some_and(|last| stamp_ns <= last) {
-            return None;
+        match self.last_published_ns {
+            Some(last) if latest.stamp_ns() <= last => self.publish_backstep(request_id, last),
+            _ => {
+                let frame = latest.to_frame(request_id);
+                self.publish(frame)
+            }
         }
-        let frame = latest.to_frame(request_id.clone());
-        self.last_published_ns = Some(stamp_ns);
+    }
+
+    fn publish_backstep(&mut self, request_id: String, last: StampNs) -> Option<Frame<C, D, I>> {
+        let frame = find_match(
+            &self.behind_color,
+            &self.behind_depth,
+            &self.behind_camera_info,
+            self.config.tolerance_ns,
+        )
+        .ok()?
+        .to_frame(request_id);
+        self.backstep = Some(Backstep {
+            previous_ns: last,
+            current_ns: frame.stamp_ns,
+        });
+        self.color.clear();
+        self.depth.clear();
+        self.camera_info.clear();
+        self.publish(frame)
+    }
+
+    fn publish(&mut self, frame: Frame<C, D, I>) -> Option<Frame<C, D, I>> {
+        self.last_published_ns = Some(frame.stamp_ns);
+        self.behind_color.clear();
+        self.behind_depth.clear();
+        self.behind_camera_info.clear();
         Some(frame)
     }
 }

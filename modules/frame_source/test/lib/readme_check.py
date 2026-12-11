@@ -100,6 +100,12 @@ def check_module_readme(mod, text):
             else:
                 fail(name, "neither the name nor a backticked pattern matching it")
 
+    name = "CONTINUOUS backstep beyond tolerance_ns is published with a warn log"
+    if any("倒退" in l and "tolerance_ns" in l and "warn" in l for l in lines):
+        ok(name)
+    else:
+        fail(name, "no line mentions 倒退 together with tolerance_ns and warn")
+
     bad = [f"{i}: {l.strip()}" for i, l in enumerate(lines, 1) if HOME_PATH.search(l)]
     if bad:
         fail("no home directory path", "; ".join(bad))
