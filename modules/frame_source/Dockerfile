@@ -51,4 +51,5 @@ RUN apt-get update && \
 COPY --from=test-tools-stage /opt/bats /opt/bats
 COPY --from=test-tools-stage /usr/lib/bats /usr/lib/bats
 RUN ln -sf /opt/bats/bin/bats /usr/local/bin/bats
+COPY --from=test-tools-stage /usr/local/bin/just /usr/local/bin/just
 ENV BATS_LIB_PATH="/usr/lib/bats"
