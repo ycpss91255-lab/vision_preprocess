@@ -166,3 +166,29 @@ assert_both_valid() {
   echo "${out}"
   grep -q -- '-t my-test:manual ' <<<"${out}"
 }
+
+@test "image tag: two detached worktrees of one repo differ" {
+  make_repo "${TMP}/main" main
+  git -C "${TMP}/main" worktree add -q --detach "${TMP}/d1" >/dev/null
+  git -C "${TMP}/main" worktree add -q --detach "${TMP}/d2" >/dev/null
+  local i1 i2 t1 t2
+  i1="$(ev "${TMP}/d1" image)"
+  i2="$(ev "${TMP}/d2" image)"
+  t1="$(ev "${TMP}/d1" test_image)"
+  t2="$(ev "${TMP}/d2" test_image)"
+  echo "d1: ${i1} ${t1}"
+  echo "d2: ${i2} ${t2}"
+  assert_ref "${i1}"
+  assert_ref "${i2}"
+  [ "${i1}" != "${i2}" ]
+  [ "${t1}" != "${t2}" ]
+}
+
+@test "image tag: a detached worktree gives the same value every time" {
+  make_repo "${TMP}/main" main
+  git -C "${TMP}/main" worktree add -q --detach "${TMP}/d1" >/dev/null
+  local first
+  first="$(ev "${TMP}/d1" image)"
+  git -C "${TMP}/d1" commit -q --allow-empty -m next
+  [ "$(ev "${TMP}/d1" image)" = "${first}" ]
+}
