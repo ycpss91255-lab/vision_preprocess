@@ -1,4 +1,8 @@
-branch_tag := `b=$(git symbolic-ref --short -q HEAD 2>/dev/null | tr 'A-Z' 'a-z' | sed -E 's/[^a-z0-9_.-]+/-/g; s/^[.-]+//' | cut -c1-100); echo "${b:-nobranch}"`
+branch_tag := ```
+    b=$(git symbolic-ref --short -q HEAD 2>/dev/null | LC_ALL=C tr 'A-Z' 'a-z' | LC_ALL=C sed -E 's/[^a-z0-9_.-]+/-/g; s/^[.-]+//' | cut -c1-100)
+    [ -n "$b" ] || { d=$(git rev-parse --absolute-git-dir 2>/dev/null) && b="detached-$(printf '%s' "$d" | git hash-object --stdin | cut -c1-12)"; }
+    echo "${b:-nobranch}"
+```
 image := "frame_source-dev:" + branch_tag
 test_image := "frame_source-test:" + branch_tag
 dir := justfile_directory()
