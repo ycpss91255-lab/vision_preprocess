@@ -1,5 +1,6 @@
-image := "frame_source-dev"
-test_image := "frame_source-test"
+branch_tag := `b=$(git symbolic-ref --short -q HEAD 2>/dev/null | tr 'A-Z' 'a-z' | sed -E 's/[^a-z0-9_.-]+/-/g; s/^[.-]+//' | cut -c1-100); echo "${b:-nobranch}"`
+image := "frame_source-dev:" + branch_tag
+test_image := "frame_source-test:" + branch_tag
 dir := justfile_directory()
 run := "docker run --rm -u $(id -u):$(id -g) -e HOME=/tmp -e CARGO_TARGET_DIR=/tmp/target -e CARGO_NET_OFFLINE=true -v " + dir + ":/work:ro -w /work"
 ros := "source /opt/ros/${ROS_DISTRO}/setup.bash && source /opt/vision_interfaces/install/setup.bash && source /opt/pipeline_scheduler_msgs/install/setup.bash && "
