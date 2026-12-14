@@ -98,8 +98,8 @@ impl<C: Clone, D: Clone, I: Clone> FrameSource<C, D, I> {
     fn latest_match(&self) -> Result<Match<'_, C, D, I>, Failure> {
         find_match(
             &self.color,
-            &self.depth,
-            &self.camera_info,
+            self.config.depth_enabled.then_some(&self.depth),
+            self.config.camera_info_enabled.then_some(&self.camera_info),
             self.config.tolerance_ns,
         )
     }
@@ -119,8 +119,10 @@ impl<C: Clone, D: Clone, I: Clone> FrameSource<C, D, I> {
     fn publish_backstep(&mut self, request_id: String, last: StampNs) -> Option<Frame<C, D, I>> {
         let frame = find_match(
             &self.behind_color,
-            &self.behind_depth,
-            &self.behind_camera_info,
+            self.config.depth_enabled.then_some(&self.behind_depth),
+            self.config
+                .camera_info_enabled
+                .then_some(&self.behind_camera_info),
             self.config.tolerance_ns,
         )
         .ok()?

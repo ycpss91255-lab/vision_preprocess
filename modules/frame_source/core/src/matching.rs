@@ -5,8 +5,8 @@ use crate::{Failure, Frame, Input, StampNs, Stamped};
 
 pub(crate) struct Match<'a, C, D, I> {
     pub(crate) color: &'a Stamped<C>,
-    pub(crate) depth: &'a Stamped<D>,
-    pub(crate) camera_info: &'a Stamped<I>,
+    pub(crate) depth: Option<&'a Stamped<D>>,
+    pub(crate) camera_info: Option<&'a Stamped<I>>,
 }
 
 impl<C: Clone, D: Clone, I: Clone> Match<'_, C, D, I> {
@@ -19,22 +19,25 @@ impl<C: Clone, D: Clone, I: Clone> Match<'_, C, D, I> {
             request_id,
             stamp_ns: self.stamp_ns(),
             color: self.color.data.clone(),
-            depth: self.depth.data.clone(),
-            camera_info: self.camera_info.data.clone(),
+            depth: self.depth.map(|d| d.data.clone()),
+            camera_info: self.camera_info.map(|i| i.data.clone()),
         }
     }
 }
 
 pub(crate) fn find_match<'a, C, D, I>(
     color: &'a VecDeque<Stamped<C>>,
-    depth: &'a VecDeque<Stamped<D>>,
-    camera_info: &'a VecDeque<Stamped<I>>,
+    depth: Option<&'a VecDeque<Stamped<D>>>,
+    camera_info: Option<&'a VecDeque<Stamped<I>>>,
     tolerance_ns: u64,
 ) -> Result<Match<'a, C, D, I>, Failure> {
     let missing: Vec<Input> = [
         (color.is_empty(), Input::Color),
-        (depth.is_empty(), Input::Depth),
-        (camera_info.is_empty(), Input::CameraInfo),
+        (depth.is_some_and(VecDeque::is_empty), Input::Depth),
+        (
+            camera_info.is_some_and(VecDeque::is_empty),
+            Input::CameraInfo,
+        ),
     ]
     .into_iter()
     .filter_map(|(empty, input)| empty.then_some(input))
@@ -46,10 +49,10 @@ pub(crate) fn find_match<'a, C, D, I>(
     let mut colors: Vec<&Stamped<C>> = color.iter().rev().collect();
     colors.sort_by_key(|c| Reverse(c.stamp_ns));
 
-    let infos = StampIndex::new(camera_info);
+    let infos = camera_info.map(|buf| (buf, StampIndex::new(buf)));
     let mut best_spread_ns = u64::MAX;
     for c in colors {
-        let (candidate, spread_ns) = best_set_for(c, depth, camera_info, &infos);
+        let (candidate, spread_ns) = best_set_for(c, depth, infos.as_ref());
         if spread_ns <= tolerance_ns {
             return Ok(candidate);
         }
@@ -63,16 +66,28 @@ pub(crate) fn find_match<'a, C, D, I>(
 
 fn best_set_for<'a, C, D, I>(
     color: &'a Stamped<C>,
-    depth: &'a VecDeque<Stamped<D>>,
-    camera_info: &'a VecDeque<Stamped<I>>,
-    infos: &StampIndex,
+    depth: Option<&'a VecDeque<Stamped<D>>>,
+    infos: Option<&(&'a VecDeque<Stamped<I>>, StampIndex)>,
 ) -> (Match<'a, C, D, I>, u64) {
     let mut best: Option<(Match<'a, C, D, I>, u64)> = None;
-    for d in depth {
-        let lo = color.stamp_ns.min(d.stamp_ns);
-        let hi = color.stamp_ns.max(d.stamp_ns);
-        let i = &camera_info[infos.closest_to(lo, hi)];
-        let spread_ns = spread([color.stamp_ns, d.stamp_ns, i.stamp_ns]);
+    let depths = depth
+        .into_iter()
+        .flatten()
+        .map(Some)
+        .chain(depth.is_none().then_some(None));
+    for d in depths {
+        let lo = d.map_or(color.stamp_ns, |d| color.stamp_ns.min(d.stamp_ns));
+        let hi = d.map_or(color.stamp_ns, |d| color.stamp_ns.max(d.stamp_ns));
+        let i = infos.map(|(buf, index)| &buf[index.closest_to(lo, hi)]);
+        let spread_ns = spread(
+            [
+                Some(color.stamp_ns),
+                d.map(|d| d.stamp_ns),
+                i.map(|i| i.stamp_ns),
+            ]
+            .into_iter()
+            .flatten(),
+        );
         if best.as_ref().is_none_or(|(_, b)| spread_ns <= *b) {
             best = Some((
                 Match {
@@ -156,8 +171,8 @@ impl StampIndex {
     }
 }
 
-fn spread(stamps: [StampNs; 3]) -> u64 {
-    let max = stamps.iter().max().expect("three stamps");
-    let min = stamps.iter().min().expect("three stamps");
-    max.abs_diff(*min)
+fn spread(stamps: impl Iterator<Item = StampNs> + Clone) -> u64 {
+    let max = stamps.clone().max().expect("color stamp");
+    let min = stamps.min().expect("color stamp");
+    max.abs_diff(min)
 }
