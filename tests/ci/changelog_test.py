@@ -2,6 +2,7 @@ import datetime
 import glob
 import os
 import re
+import subprocess
 import sys
 import xml.etree.ElementTree as ET
 
@@ -12,6 +13,9 @@ RELEASE = "v0.1.0-rc1"
 REPO_URL = "https://github.com/ycpss91255-lab/vision_preprocess"
 CATEGORIES = ["BREAKING", "Added", "Changed", "Deprecated", "Removed", "Fixed", "Security"]
 ENTRY_CAP = 700
+INDEX_GENERATOR = ".base/script/release/changelog_index.sh"
+INDEX_BEGIN = "<!-- changelog-index: begin"
+INDEX_END = "<!-- changelog-index: end -->"
 TAG_RE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)(-rc[1-9]\d*)?$")
 HEADING_RE = re.compile(r"^## \[(v[^\]]+)\] - (\d{4}-\d{2}-\d{2})\s*$")
 FEATURES = ["frame_source", "ONCE", "CONTINUOUS", "STOP", "max_age_ns", "depth", "camera_info", "runtime",
@@ -201,6 +205,21 @@ def t_index_names_v01():
         "index has no '- **[v0.1](v0.1.md)**' row"
 
 
+def index_block(text):
+    lines = text.splitlines()
+    begins = [i for i, line in enumerate(lines) if line.startswith(INDEX_BEGIN)]
+    ends = [i for i, line in enumerate(lines) if line == INDEX_END]
+    if len(begins) != 1 or len(ends) != 1 or ends[0] < begins[0]:
+        raise ValueError("expected one '%s ...' line followed by one '%s' line" % (INDEX_BEGIN, INDEX_END))
+    return lines[begins[0]:ends[0] + 1]
+
+
+def t_index_is_generated_block():
+    want = subprocess.run(["bash", INDEX_GENERATOR, CHANGELOG_DIR], capture_output=True, text=True, check=True)
+    got = index_block(read(INDEX))
+    return got == want.stdout.splitlines(), "index block differs from %s output:\n%s" % (INDEX_GENERATOR, want.stdout)
+
+
 def t_series_points_at_index():
     text = read(SERIES)
     ok = text.startswith("# ") and "[changelog index](CHANGELOG.md)" in text
@@ -370,6 +389,7 @@ CHECKS = [
     ("doc/changelog/CHANGELOG.md and doc/changelog/v0.1.md exist", t_files_exist),
     ("index links every series file and no missing one", t_index_links_every_series),
     ("index carries a v0.1 row", t_index_names_v01),
+    ("index block is exactly what base's changelog_index.sh renders, between its markers", t_index_is_generated_block),
     ("v0.1.md has a title and links back to the index", t_series_points_at_index),
     ("every version heading is a vX.Y.Z(-rcN) tag of its own series file", t_series_files_hold_only_their_series),
     ("v0.1.md has an [Unreleased] section", t_unreleased_heading),
