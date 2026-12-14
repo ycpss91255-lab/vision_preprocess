@@ -96,7 +96,7 @@ teardown() {
   local c p out
   c="$(container_name default)"
   track "${c}"
-  docker run -d --name "${c}" "${RUNTIME_IMAGE}" >/dev/null
+  docker run -d --network none --name "${c}" "${RUNTIME_IMAGE}" >/dev/null
   assert_isolated_network "${c}"
   wait_ready "${c}"
   out="$(rt_exec "${c}" "timeout 20 ros2 param list ${NODE_FQN}" 2>&1)" || { echo "${out}"; false; }
@@ -117,7 +117,7 @@ teardown() {
   sed -E 's/^([[:space:]]*buffer_size:).*/\1 7/' "${MOD_SRC}/config/frame_source.param.yaml" >"${f}"
   grep -q 'buffer_size: 7' "${f}"
   track "${c}"
-  docker create --name "${c}" "${RUNTIME_IMAGE}" >/dev/null
+  docker create --network none --name "${c}" "${RUNTIME_IMAGE}" >/dev/null
   docker cp "${f}" "${c}:${OVERRIDE_PATH}"
   docker start "${c}" >/dev/null
   assert_isolated_network "${c}"

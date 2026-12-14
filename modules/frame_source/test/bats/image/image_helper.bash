@@ -38,7 +38,7 @@ entrypoint_of() {
 }
 
 rt_sh() {
-  docker run --rm "${RUNTIME_IMAGE}" bash -c "$1"
+  docker run --rm --network none "${RUNTIME_IMAGE}" bash -c "$1"
 }
 
 rt_exec() {
