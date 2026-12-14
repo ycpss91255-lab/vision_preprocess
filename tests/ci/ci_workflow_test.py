@@ -473,6 +473,50 @@ def t_copy_sources_in_context():
     return not errs, "; ".join(errs)
 
 
+def stage_body(text, name):
+    text = re.sub(r"\\\n", " ", text)
+    out, cur = [], None
+    for line in text.splitlines():
+        m = re.match(r"\s*FROM\s+(?:--\S+\s+)*\S+(?:\s+AS\s+(\S+))?", line, re.I)
+        if m:
+            cur = (m.group(1) or "").lower()
+            continue
+        if cur == name:
+            out.append(line)
+    return "\n".join(out)
+
+
+def t_runtime_stages():
+    errs = []
+    for f in module_dockerfiles():
+        with open(f, encoding="utf-8") as fh:
+            text = fh.read()
+        names = {n: b for b, n in stages(text) if n}
+        missing = [s for s in ("runtime", "runtime-test") if s not in names]
+        if missing:
+            errs.append("%s: no stage %s" % (f, missing))
+            continue
+        if names["runtime-test"] != "runtime":
+            errs.append("%s: runtime-test is FROM %s, not runtime" % (f, names["runtime-test"]))
+        cur, seen = "runtime", set()
+        while cur in names and cur not in seen:
+            seen.add(cur)
+            base = names[cur]
+            if base == RUST_BASE or base in ("devel", "devel-test"):
+                errs.append("%s: runtime is built on %s (carries the Rust toolchain)" % (f, base))
+                break
+            cur = base
+        body = stage_body(text, "runtime-test")
+        if not re.search(r"^\s*COPY\b.*\btest/bats/runtime\b", body, re.M | re.I):
+            errs.append("%s: runtime-test does not COPY test/bats/runtime" % f)
+        if not re.search(r"^\s*RUN\b.*\bbats\b", body, re.M | re.I):
+            errs.append("%s: runtime-test has no RUN that runs bats" % f)
+    _, j = the_build_job()
+    if str((j.get("with") or {}).get("build_runtime", True)).lower() == "false":
+        errs.append("the build job sets build_runtime: false")
+    return not errs, "; ".join(errs)
+
+
 CHECKS = [
     ("main.yaml exists and has jobs", t_main_exists),
     ("main.yaml triggers: push (main), pull_request, merge_group", t_triggers),
@@ -495,6 +539,8 @@ CHECKS = [
     ("module Dockerfiles: devel, devel-test FROM devel, test-tools, runtime pair", t_stages),
     ("module Dockerfiles build on " + RUST_BASE, t_rust_base),
     ("module Dockerfiles: COPY sources exist in the module build context", t_copy_sources_in_context),
+    ("module Dockerfiles: runtime off the Rust toolchain, runtime-test FROM runtime runs the bats smoke; "
+     "build_runtime not off", t_runtime_stages),
 ]
 
 if __name__ == "__main__":
