@@ -32,6 +32,7 @@ node_setup() {
   NODE_PID=""
   PUB_PID=""
   export ROS_DOMAIN_ID=$(($1 + BATS_TEST_NUMBER))
+  ((ROS_DOMAIN_ID <= 232)) || { echo "ROS_DOMAIN_ID ${ROS_DOMAIN_ID} > 232" >&2; return 1; }
   export ROS_LOCALHOST_ONLY=1
 }
 
@@ -47,7 +48,7 @@ node_teardown() {
     kill -KILL -- "-${pid}" 2>/dev/null || kill -KILL "${pid}" 2>/dev/null || true
   done
   wait 2>/dev/null || true
-  ros2 daemon stop >/dev/null 2>&1 || true
+  timeout --kill-after=5 30 ros2 daemon stop >/dev/null 2>&1 || true
 }
 
 rs_node_build_once() {
@@ -85,7 +86,7 @@ require_build() {
 }
 
 share_dir() {
-  ros2 pkg prefix --share frame_source_ros 2>/dev/null
+  timeout --kill-after=2 10 ros2 pkg prefix --share frame_source_ros 2>/dev/null
 }
 
 repo_params() {
@@ -150,11 +151,11 @@ node_exited_early() {
 }
 
 wait_for_endpoints() {
-  local info=""
+  local info="" deadline=$((SECONDS + 30))
   SUBS="" PUBS=""
-  for _ in $(seq 1 15); do
+  while ((SECONDS < deadline)); do
     node_exited_early && return 1
-    info="$(ros2 node info --no-daemon --spin-time 1 "${NODE}" 2>/dev/null)" || true
+    info="$(timeout --kill-after=2 10 ros2 node info --no-daemon --spin-time 1 "${NODE}" 2>/dev/null)" || true
     SUBS="$(node_topics Subscribers "${info}")"
     PUBS="$(node_topics Publishers "${info}")"
     [[ "$(grep -c . <<<"${SUBS}")" -ge 3 && -n "${PUBS}" ]] && return 0
@@ -167,10 +168,10 @@ wait_for_endpoints() {
 }
 
 endpoint_info() {
-  local topic="$1" kind="$2" info="" got=""
-  for _ in $(seq 1 15); do
+  local topic="$1" kind="$2" info="" got="" deadline=$((SECONDS + 30))
+  while ((SECONDS < deadline)); do
     node_exited_early >&2 && return 1
-    info="$(ros2 topic info -v --no-daemon "${topic}" 2>/dev/null)" || true
+    info="$(timeout --kill-after=2 10 ros2 topic info -v --no-daemon "${topic}" 2>/dev/null)" || true
     got="$(awk -v kind="${kind}" '
       function flush() {
         if (name == "frame_source" && ns == "/t" && type == kind) print mtype, rel, dur

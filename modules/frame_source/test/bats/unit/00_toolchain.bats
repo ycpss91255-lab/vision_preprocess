@@ -43,12 +43,12 @@ setup() {
 }
 
 @test "vision_interfaces v0.1.0 is installed with its Rust bindings" {
-  run ros2 interface show vision_interfaces/msg/Frame
+  run timeout --kill-after=5 60 ros2 interface show vision_interfaces/msg/Frame
   echo "${output}"
   [ "${status}" -eq 0 ]
   grep -q 'RequestHeader header' <<<"${output}"
   local share
-  share="$(ros2 pkg prefix --share vision_interfaces)"
+  share="$(timeout --kill-after=5 60 ros2 pkg prefix --share vision_interfaces)"
   grep -qx '  <version>0.1.0</version>' "${share}/package.xml"
   [ -f "${share}/rust/Cargo.toml" ] || { echo "no Rust bindings under ${share}/rust"; false; }
 }

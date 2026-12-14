@@ -74,7 +74,7 @@ wait_ready() {
   local c="$1"
   for _ in $(seq 1 60); do
     still_running "${c}" || return 1
-    rt_exec "${c}" "timeout 10 ros2 run frame_source_ros node_ready ${NODE_FQN}" >/dev/null 2>&1 && return 0
+    rt_exec "${c}" "timeout --kill-after=2 10 ros2 run frame_source_ros node_ready ${NODE_FQN}" >/dev/null 2>&1 && return 0
     sleep 1
   done
   echo "node_ready ${NODE_FQN} did not succeed within 60 s; logs:"
@@ -85,7 +85,7 @@ wait_ready() {
 param_value() {
   local c="$1" name="$2" out=""
   for _ in $(seq 1 15); do
-    out="$(rt_exec "${c}" "timeout 20 ros2 param get ${NODE_FQN} ${name}" 2>&1)" && {
+    out="$(rt_exec "${c}" "timeout --kill-after=5 20 ros2 param get ${NODE_FQN} ${name}" 2>&1)" && {
       echo "${out}"
       return 0
     }
