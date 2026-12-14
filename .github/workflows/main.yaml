@@ -3,6 +3,8 @@ name: Main CI/CD
 on:
   push:
     branches: [main]
+    tags:
+      - 'v*'
   pull_request:
   merge_group:
   workflow_dispatch:
@@ -35,6 +37,25 @@ jobs:
       build_contexts: |
         base=.base
       merge_group_same_repo: ${{ needs.merge-group-trust.outputs.same_repo }}
+      platforms: linux/amd64,linux/arm64
+
+  publish:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [frame_source]
+    permissions:
+      contents: read
+      packages: write
+    uses: ycpss91255-lab/base/.github/workflows/publish-worker.yaml@v0.43.0-rc9
+    with:
+      image_name: ${{ matrix.module }}
+      context_path: modules/${{ matrix.module }}
+      target: runtime
+      build_contexts: |
+        base=.base
       platforms: linux/amd64,linux/arm64
 
   gate:
