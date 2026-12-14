@@ -87,3 +87,38 @@ missing_fails() {
   start_step_node
   drive continuous
 }
+
+@test "a param file without inputs.depth.enabled: node fails naming it" {
+  missing_fails inputs.depth.enabled
+}
+
+@test "a param file without inputs.camera_info.enabled: node fails naming it" {
+  missing_fails inputs.camera_info.enabled
+}
+
+@test "color only (inputs.depth/camera_info.enabled false): subscribes only color, publishes frame" {
+  start_step_node -p inputs.depth.enabled:=false -p inputs.camera_info.enabled:=false
+  drive endpoints --inputs color
+}
+
+@test "color only: ONCE(r1) after a synthetic color image gives a Frame with r1, empty depth and camera_info; STARTED, DONE" {
+  start_step_node -p inputs.depth.enabled:=false -p inputs.camera_info.enabled:=false
+  drive once --inputs color
+}
+
+@test "color only: CONTINUOUS(r2) gives a Frame per color image, empty depth and camera_info; STOP: DONE" {
+  start_step_node -p inputs.depth.enabled:=false -p inputs.camera_info.enabled:=false
+  drive continuous --inputs color
+}
+
+@test "depth off, camera_info on: subscribes color and camera_info; ONCE Frame has camera_info and empty depth" {
+  start_step_node -p inputs.depth.enabled:=false -p inputs.camera_info.enabled:=true
+  drive endpoints --inputs color,camera_info
+  drive once --inputs color,camera_info
+}
+
+@test "all three enabled explicitly: subscribes color, depth, camera_info; ONCE Frame carries all three" {
+  start_step_node -p inputs.depth.enabled:=true -p inputs.camera_info.enabled:=true
+  drive endpoints
+  drive once
+}
