@@ -9,6 +9,11 @@
       wiring:
         enabled: true
       input_buffer: 8
+    inputs:
+      depth:
+        enabled: true
+      camera_info:
+        enabled: true
     topics:
       input:
         color: ~/input/color
