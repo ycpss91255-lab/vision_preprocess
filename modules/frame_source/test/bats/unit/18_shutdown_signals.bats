@@ -87,6 +87,27 @@ wait_group_gone() {
   [ ! -e "${READY_FILE}" ] || { echo "ready file left: $(cat "${READY_FILE}")"; false; }
 }
 
+@test "two SIGTERMs in quick succession: the node exits 0 and deletes its ready file" {
+  require_build
+  start_node "${NODE_BIN}" --ros-args -r __ns:=/t --params-file "$(repo_params)"
+  wait_ready_file
+  local pid rc=0
+  pid="$(node_proc_pid)"
+  [ -n "${pid}" ]
+  [ "$(ps -o comm= -p "${pid}")" = frame_source ] || { echo "pid ${pid} is $(ps -o args= -p "${pid}")"; false; }
+  kill -TERM "${pid}"
+  sleep 0.05
+  alive "${pid}" || { echo "node already gone 0.05 s after the first SIGTERM"; dump_node_log; false; }
+  kill -TERM "${pid}"
+  wait_group_gone "${NODE_PID}" 10 || { dump_node_log; false; }
+  wait "${NODE_PID}" || rc=$?
+  NODE_PID=""
+  echo "node exit code: ${rc}"
+  dump_node_log
+  [ "${rc}" -eq 0 ]
+  [ ! -e "${READY_FILE}" ] || { echo "ready file left: $(cat "${READY_FILE}")"; false; }
+}
+
 @test "ros2 launch, Ctrl-C (SIGINT to ros2 launch and the node): the node exits 0 in the launch log, the group is gone within 5 s" {
   require_build
   export ROS_LOG_DIR="${BATS_TEST_TMPDIR}/roslog"
