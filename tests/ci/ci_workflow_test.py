@@ -346,6 +346,32 @@ def t_setup_toml_image_rule():
     return rules == IMAGE_RULES, "image rules %r, want %r" % (rules, IMAGE_RULES)
 
 
+def toml_section(text, name):
+    out = {}
+    cur = None
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("["):
+            cur = line
+            continue
+        if cur == name and "=" in line:
+            k, v = line.split("=", 1)
+            out[k.strip().strip('"')] = v.strip().strip('"')
+    return out
+
+
+def t_setup_toml_test_ipc():
+    with open("setup.toml", encoding="utf-8") as f:
+        text = f.read()
+    stage = toml_section(text, '["stage:devel-test"]')
+    if not stage:
+        return False, 'setup.toml has no ["stage:devel-test"] section'
+    ipc = stage.get("network.ipc")
+    return ipc in ("private", "shareable"), '["stage:devel-test"] "network.ipc" is %r, want private' % ipc
+
+
 def t_root_justfile():
     with open("justfile", encoding="utf-8") as f:
         text = f.read()
@@ -665,6 +691,7 @@ CHECKS = [
     (".base/.version is " + BASE_VERSION, t_base_version),
     (".base carries the just pin and installer the gate uses", t_base_subtree_tools),
     ("setup.toml image rules: @basename first, no string:, template order", t_setup_toml_image_rule),
+    ("setup.toml: the test service (stage devel-test) uses private IPC, not the host /dev/shm", t_setup_toml_test_ipc),
     ("root justfile has test and lint", t_root_justfile),
     ("root just test / lint run every modules/*/justfile (probe module added)", t_root_recipes_cover_modules),
     ("root just lint runs tests/ci/comment_check.py in docker", t_lint_runs_comment_check),
