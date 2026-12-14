@@ -4,17 +4,6 @@ setup() {
   JF="${RS_SRC}/justfile"
 }
 
-dry_run_closure() {
-  local seen="$1" recipe="$2" out sub
-  [[ " ${seen} " == *" ${recipe} "* ]] && return 0
-  out="$(cd "${RS_SRC}" && just -f "${JF}" --dry-run "${recipe}" 2>&1)" || { echo "${out}"; return 1; }
-  out="$(perl -0pe 's/`[^`]*`/BRANCH_TAG/g' <<<"${out}")"
-  echo "${out}"
-  for sub in $(grep -oE "just -f [^ ]*justfile\"? [A-Za-z_][A-Za-z0-9_-]*" <<<"${out}" | awk '{print $NF}' | sort -u); do
-    dry_run_closure "${seen} ${recipe}" "${sub}" || return 1
-  done
-}
-
 @test "wiring: module just test runs the image suite test/bats/image" {
   local out
   out="$(dry_run_closure "" test)"
