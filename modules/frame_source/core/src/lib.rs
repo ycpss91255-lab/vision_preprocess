@@ -35,6 +35,8 @@ pub struct Config {
     pub tolerance_ns: u64,
     pub buffer_size: usize,
     pub max_age_ns: u64,
+    pub depth_enabled: bool,
+    pub camera_info_enabled: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,8 +55,8 @@ pub struct Frame<C, D, I> {
     pub request_id: String,
     pub stamp_ns: StampNs,
     pub color: C,
-    pub depth: D,
-    pub camera_info: I,
+    pub depth: Option<D>,
+    pub camera_info: Option<I>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

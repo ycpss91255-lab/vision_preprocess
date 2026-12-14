@@ -40,6 +40,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         tolerance_ns: at_least(TOLERANCE_PARAM, tolerance.get(), 0)?,
         buffer_size: at_least(BUFFER_SIZE_PARAM, buffer_size.get(), 1)?,
         max_age_ns: at_least(MAX_AGE_PARAM, max_age.get(), 0)?,
+        depth_enabled: true,
+        camera_info_enabled: true,
     };
     let hooks = Arc::new(Mutex::new(
         Hooks::new(config).map_err(|e| format!("parameter '{BUFFER_SIZE_PARAM}': {e}"))?,

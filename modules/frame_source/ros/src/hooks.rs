@@ -82,7 +82,7 @@ fn to_msg(f: frame_source_core::Frame<Image, Image, CameraInfo>) -> Frame {
             frame_id: f.color.header.frame_id.clone(),
         },
         color: f.color,
-        depth: f.depth,
-        camera_info: f.camera_info,
+        depth: f.depth.unwrap_or_default(),
+        camera_info: f.camera_info.unwrap_or_default(),
     }
 }

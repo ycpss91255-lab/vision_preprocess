@@ -9,6 +9,8 @@ fn source(tolerance_ns: u64, buffer_size: usize) -> Source {
         tolerance_ns,
         buffer_size,
         max_age_ns: 0,
+        depth_enabled: true,
+        camera_info_enabled: true,
     })
     .expect("valid config")
 }
@@ -33,6 +35,8 @@ fn zero_buffer_size_is_rejected_with_config_error() {
         tolerance_ns: 10,
         buffer_size: 0,
         max_age_ns: 0,
+        depth_enabled: true,
+        camera_info_enabled: true,
     });
     assert!(matches!(result, Err(ConfigError::ZeroBufferSize)));
 }
@@ -49,8 +53,8 @@ fn once_with_one_matching_message_per_input_returns_frame_with_request_id_stamp_
     assert_eq!(frame.request_id, "req-1");
     assert_eq!(frame.stamp_ns, 5_000);
     assert_eq!(frame.color, "color-5000");
-    assert_eq!(frame.depth, "depth-5000");
-    assert_eq!(frame.camera_info, "info-5000");
+    assert_eq!(frame.depth, Some("depth-5000"));
+    assert_eq!(frame.camera_info, Some("info-5000"));
 }
 
 #[test]
@@ -134,8 +138,8 @@ fn once_with_spread_exactly_equal_to_tolerance_succeeds() {
 
     assert_eq!(frame.request_id, "req-edge");
     assert_eq!(frame.stamp_ns, 1_000);
-    assert_eq!(frame.depth, "depth-1100");
-    assert_eq!(frame.camera_info, "info-1050");
+    assert_eq!(frame.depth, Some("depth-1100"));
+    assert_eq!(frame.camera_info, Some("info-1050"));
 }
 
 #[test]
@@ -166,8 +170,8 @@ fn once_picks_newest_color_that_has_a_matching_set() {
 
     assert_eq!(frame.stamp_ns, 300);
     assert_eq!(frame.color, "color-300");
-    assert_eq!(frame.depth, "depth-300");
-    assert_eq!(frame.camera_info, "info-300");
+    assert_eq!(frame.depth, Some("depth-300"));
+    assert_eq!(frame.camera_info, Some("info-300"));
 }
 
 #[test]
@@ -183,8 +187,8 @@ fn once_falls_back_to_previous_color_when_newest_color_has_no_matching_depth() {
 
     assert_eq!(frame.stamp_ns, 100);
     assert_eq!(frame.color, "color-100");
-    assert_eq!(frame.depth, "depth-100");
-    assert_eq!(frame.camera_info, "info-100");
+    assert_eq!(frame.depth, Some("depth-100"));
+    assert_eq!(frame.camera_info, Some("info-100"));
 }
 
 #[test]
@@ -199,8 +203,8 @@ fn once_for_a_given_color_picks_closest_depth_and_camera_info() {
 
     let frame = src.once("req-1", NOW_NS).expect("frame");
 
-    assert_eq!(frame.depth, "depth-1005");
-    assert_eq!(frame.camera_info, "info-998");
+    assert_eq!(frame.depth, Some("depth-1005"));
+    assert_eq!(frame.camera_info, Some("info-998"));
 }
 
 #[test]
@@ -243,6 +247,8 @@ fn aged_source(max_age_ns: u64) -> Source {
         tolerance_ns: 100,
         buffer_size: 4,
         max_age_ns,
+        depth_enabled: true,
+        camera_info_enabled: true,
     })
     .expect("valid config")
 }
@@ -378,6 +384,317 @@ fn once_age_across_the_full_stamp_range_does_not_overflow() {
         Failure::Stale {
             age_ns: u64::MAX,
             max_age_ns: 1
+        }
+    );
+}
+
+fn optional_source(depth_enabled: bool, camera_info_enabled: bool, max_age_ns: u64) -> Source {
+    FrameSource::new(Config {
+        tolerance_ns: 10,
+        buffer_size: 4,
+        max_age_ns,
+        depth_enabled,
+        camera_info_enabled,
+    })
+    .expect("valid config")
+}
+
+#[test]
+fn once_color_only_returns_frame_from_color_without_depth_and_camera_info() {
+    let mut src = optional_source(false, false, 0);
+    src.push_color(s(5_000, "color-5000"));
+
+    let frame = src.once("req-1", NOW_NS).expect("color alone forms a set");
+
+    assert_eq!(frame.request_id, "req-1");
+    assert_eq!(frame.stamp_ns, 5_000);
+    assert_eq!(frame.color, "color-5000");
+    assert_eq!(frame.depth, None);
+    assert_eq!(frame.camera_info, None);
+}
+
+#[test]
+fn once_color_only_without_color_fails_with_no_input_listing_only_color() {
+    let mut src = optional_source(false, false, 0);
+
+    let failure = expect_failure(&mut src, "req-1");
+
+    assert_eq!(
+        failure,
+        Failure::NoInput {
+            missing: vec![Input::Color]
+        }
+    );
+}
+
+#[test]
+fn once_color_only_picks_newest_color() {
+    let mut src = optional_source(false, false, 0);
+    src.push_color(s(100, "color-100"));
+    src.push_color(s(300, "color-300"));
+    src.push_color(s(200, "color-200"));
+
+    let frame = src.once("req-1", NOW_NS).expect("frame");
+
+    assert_eq!(frame.stamp_ns, 300);
+    assert_eq!(frame.color, "color-300");
+}
+
+#[test]
+fn once_color_only_ignores_pushed_depth_and_camera_info() {
+    let mut src = optional_source(false, false, 0);
+    src.push_depth(s(90_000, "depth-90000"));
+    src.push_camera_info(s(-90_000, "info-m90000"));
+    src.push_color(s(5_000, "color-5000"));
+
+    let frame = src
+        .once("req-1", NOW_NS)
+        .expect("disabled inputs do not take part");
+
+    assert_eq!(frame.stamp_ns, 5_000);
+    assert_eq!(frame.depth, None);
+    assert_eq!(frame.camera_info, None);
+}
+
+#[test]
+fn once_color_only_with_only_disabled_inputs_pushed_fails_with_no_input_listing_only_color() {
+    let mut src = optional_source(false, false, 0);
+    src.push_depth(s(5_000, "depth-5000"));
+    src.push_camera_info(s(5_000, "info-5000"));
+
+    let failure = expect_failure(&mut src, "req-1");
+
+    assert_eq!(
+        failure,
+        Failure::NoInput {
+            missing: vec![Input::Color]
+        }
+    );
+}
+
+#[test]
+fn once_color_only_with_color_older_than_max_age_fails_with_stale() {
+    let mut src = optional_source(false, false, 500);
+    src.push_color(s(1_000, "color-1000"));
+
+    let failure = match src.once("req-stale", 1_501) {
+        Ok(frame) => panic!("expected stale failure, got frame {}", frame.stamp_ns),
+        Err(f) => f,
+    };
+
+    assert_eq!(
+        failure,
+        Failure::Stale {
+            age_ns: 501,
+            max_age_ns: 500
+        }
+    );
+}
+
+#[test]
+fn once_color_only_with_age_equal_to_max_age_succeeds() {
+    let mut src = optional_source(false, false, 500);
+    src.push_color(s(1_000, "color-1000"));
+
+    let frame = src
+        .once("req-1", 1_500)
+        .expect("age equal to max age is fresh");
+
+    assert_eq!(frame.stamp_ns, 1_000);
+    assert_eq!(frame.depth, None);
+    assert_eq!(frame.camera_info, None);
+}
+
+#[test]
+fn once_with_depth_disabled_and_nothing_pushed_lists_color_and_camera_info() {
+    let mut src = optional_source(false, true, 0);
+
+    let failure = expect_failure(&mut src, "req-1");
+
+    assert_eq!(
+        failure,
+        Failure::NoInput {
+            missing: vec![Input::Color, Input::CameraInfo]
+        }
+    );
+}
+
+#[test]
+fn once_with_depth_disabled_and_only_color_and_depth_pushed_lists_only_camera_info() {
+    let mut src = optional_source(false, true, 0);
+    src.push_color(s(5_000, "color-5000"));
+    src.push_depth(s(5_000, "depth-5000"));
+
+    let failure = expect_failure(&mut src, "req-1");
+
+    assert_eq!(
+        failure,
+        Failure::NoInput {
+            missing: vec![Input::CameraInfo]
+        }
+    );
+}
+
+#[test]
+fn once_with_depth_disabled_matches_color_and_camera_info_without_depth() {
+    let mut src = optional_source(false, true, 0);
+    src.push_color(s(5_000, "color-5000"));
+    src.push_camera_info(s(5_005, "info-5005"));
+
+    let frame = src.once("req-1", NOW_NS).expect("frame");
+
+    assert_eq!(frame.stamp_ns, 5_000);
+    assert_eq!(frame.color, "color-5000");
+    assert_eq!(frame.depth, None);
+    assert_eq!(frame.camera_info, Some("info-5005"));
+}
+
+#[test]
+fn once_with_depth_disabled_ignores_pushed_depth_out_of_tolerance() {
+    let mut src = optional_source(false, true, 0);
+    src.push_color(s(5_000, "color-5000"));
+    src.push_depth(s(90_000, "depth-90000"));
+    src.push_camera_info(s(5_000, "info-5000"));
+
+    let frame = src
+        .once("req-1", NOW_NS)
+        .expect("disabled depth does not take part");
+
+    assert_eq!(frame.depth, None);
+    assert_eq!(frame.camera_info, Some("info-5000"));
+}
+
+#[test]
+fn once_with_depth_disabled_spread_counts_only_color_and_camera_info() {
+    let mut src = optional_source(false, true, 0);
+    src.push_color(s(1_000, "color-1000"));
+    src.push_depth(s(0, "depth-0"));
+    src.push_camera_info(s(1_050, "info-1050"));
+
+    let failure = expect_failure(&mut src, "req-1");
+
+    assert_eq!(
+        failure,
+        Failure::ToleranceExceeded {
+            best_spread_ns: 50,
+            tolerance_ns: 10
+        }
+    );
+}
+
+#[test]
+fn once_with_camera_info_disabled_and_nothing_pushed_lists_color_and_depth() {
+    let mut src = optional_source(true, false, 0);
+
+    let failure = expect_failure(&mut src, "req-1");
+
+    assert_eq!(
+        failure,
+        Failure::NoInput {
+            missing: vec![Input::Color, Input::Depth]
+        }
+    );
+}
+
+#[test]
+fn once_with_camera_info_disabled_and_only_color_and_camera_info_pushed_lists_only_depth() {
+    let mut src = optional_source(true, false, 0);
+    src.push_color(s(5_000, "color-5000"));
+    src.push_camera_info(s(5_000, "info-5000"));
+
+    let failure = expect_failure(&mut src, "req-1");
+
+    assert_eq!(
+        failure,
+        Failure::NoInput {
+            missing: vec![Input::Depth]
+        }
+    );
+}
+
+#[test]
+fn once_with_camera_info_disabled_matches_color_and_depth_without_camera_info() {
+    let mut src = optional_source(true, false, 0);
+    src.push_color(s(5_000, "color-5000"));
+    src.push_depth(s(4_995, "depth-4995"));
+
+    let frame = src.once("req-1", NOW_NS).expect("frame");
+
+    assert_eq!(frame.stamp_ns, 5_000);
+    assert_eq!(frame.color, "color-5000");
+    assert_eq!(frame.depth, Some("depth-4995"));
+    assert_eq!(frame.camera_info, None);
+}
+
+#[test]
+fn once_with_camera_info_disabled_ignores_pushed_camera_info_out_of_tolerance() {
+    let mut src = optional_source(true, false, 0);
+    src.push_color(s(5_000, "color-5000"));
+    src.push_depth(s(5_000, "depth-5000"));
+    src.push_camera_info(s(90_000, "info-90000"));
+
+    let frame = src
+        .once("req-1", NOW_NS)
+        .expect("disabled camera_info does not take part");
+
+    assert_eq!(frame.depth, Some("depth-5000"));
+    assert_eq!(frame.camera_info, None);
+}
+
+#[test]
+fn once_with_camera_info_disabled_spread_counts_only_color_and_depth() {
+    let mut src = optional_source(true, false, 0);
+    src.push_color(s(1_000, "color-1000"));
+    src.push_depth(s(1_030, "depth-1030"));
+    src.push_camera_info(s(-5_000, "info-m5000"));
+
+    let failure = expect_failure(&mut src, "req-1");
+
+    assert_eq!(
+        failure,
+        Failure::ToleranceExceeded {
+            best_spread_ns: 30,
+            tolerance_ns: 10
+        }
+    );
+}
+
+#[test]
+fn once_with_depth_disabled_and_set_older_than_max_age_fails_with_stale() {
+    let mut src = optional_source(false, true, 500);
+    src.push_color(s(1_000, "color-1000"));
+    src.push_camera_info(s(1_000, "info-1000"));
+
+    let failure = match src.once("req-stale", 1_501) {
+        Ok(frame) => panic!("expected stale failure, got frame {}", frame.stamp_ns),
+        Err(f) => f,
+    };
+
+    assert_eq!(
+        failure,
+        Failure::Stale {
+            age_ns: 501,
+            max_age_ns: 500
+        }
+    );
+}
+
+#[test]
+fn once_with_camera_info_disabled_and_set_older_than_max_age_fails_with_stale() {
+    let mut src = optional_source(true, false, 500);
+    src.push_color(s(1_000, "color-1000"));
+    src.push_depth(s(1_000, "depth-1000"));
+
+    let failure = match src.once("req-stale", 1_501) {
+        Ok(frame) => panic!("expected stale failure, got frame {}", frame.stamp_ns),
+        Err(f) => f,
+    };
+
+    assert_eq!(
+        failure,
+        Failure::Stale {
+            age_ns: 501,
+            max_age_ns: 500
         }
     );
 }

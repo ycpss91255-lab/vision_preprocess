@@ -12,6 +12,8 @@ fn hooks(tolerance_ns: u64) -> Hooks {
         tolerance_ns,
         buffer_size: 4,
         max_age_ns: 0,
+        depth_enabled: true,
+        camera_info_enabled: true,
     })
     .expect("valid config")
 }
@@ -69,6 +71,8 @@ fn buffer_size_zero_is_rejected() {
         tolerance_ns: 0,
         buffer_size: 0,
         max_age_ns: 0,
+        depth_enabled: true,
+        camera_info_enabled: true,
     });
     assert!(matches!(result, Err(ConfigError::ZeroBufferSize)));
 }
@@ -213,6 +217,8 @@ fn aged_hooks(max_age_ns: u64) -> Hooks {
         tolerance_ns: 1_000,
         buffer_size: 4,
         max_age_ns,
+        depth_enabled: true,
+        camera_info_enabled: true,
     })
     .expect("valid config")
 }

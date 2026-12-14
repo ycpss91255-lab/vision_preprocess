@@ -9,6 +9,8 @@ fn source(tolerance_ns: u64) -> Source {
         tolerance_ns,
         buffer_size: 8,
         max_age_ns: 0,
+        depth_enabled: true,
+        camera_info_enabled: true,
     })
     .expect("valid config")
 }
@@ -31,8 +33,8 @@ fn continuous_push_completing_a_set_returns_frame_with_start_request_id() {
     assert_eq!(frame.request_id, "cont");
     assert_eq!(frame.stamp_ns, 100);
     assert_eq!(frame.color, "color-100");
-    assert_eq!(frame.depth, "depth-100");
-    assert_eq!(frame.camera_info, "info-100");
+    assert_eq!(frame.depth, Some("depth-100"));
+    assert_eq!(frame.camera_info, Some("info-100"));
 }
 
 #[test]
@@ -102,8 +104,8 @@ fn continuous_publishes_newer_color_set_with_same_request_id() {
     assert_eq!(second.request_id, "cont");
     assert_eq!(second.stamp_ns, 200);
     assert_eq!(second.color, "color-200");
-    assert_eq!(second.depth, "depth-200");
-    assert_eq!(second.camera_info, "info-200");
+    assert_eq!(second.depth, Some("depth-200"));
+    assert_eq!(second.camera_info, Some("info-200"));
 }
 
 #[test]
@@ -202,7 +204,7 @@ fn continuous_publishes_when_a_depth_within_tolerance_arrives_after_an_out_of_to
 
     assert_eq!(frame.request_id, "cont");
     assert_eq!(frame.stamp_ns, 100);
-    assert_eq!(frame.depth, "depth-105");
+    assert_eq!(frame.depth, Some("depth-105"));
 }
 
 #[test]
@@ -221,7 +223,7 @@ fn continuous_push_completing_two_sets_at_once_publishes_only_the_newest() {
     assert_eq!(frame.request_id, "cont");
     assert_eq!(frame.stamp_ns, 200);
     assert_eq!(frame.color, "color-200");
-    assert_eq!(frame.depth, "depth-200");
+    assert_eq!(frame.depth, Some("depth-200"));
     assert!(src.push_depth(s(99, "depth-99")).is_none());
 }
 
@@ -239,7 +241,7 @@ fn set_buffered_before_start_is_published_on_first_push_after_start() {
 
     assert_eq!(frame.request_id, "cont");
     assert_eq!(frame.stamp_ns, 100);
-    assert_eq!(frame.camera_info, "info-100b");
+    assert_eq!(frame.camera_info, Some("info-100b"));
 }
 
 #[test]
@@ -281,8 +283,8 @@ fn backstep_beyond_tolerance_publishes_the_older_set() {
     assert_eq!(frame.request_id, "cont");
     assert_eq!(frame.stamp_ns, 100);
     assert_eq!(frame.color, "color-100");
-    assert_eq!(frame.depth, "depth-100");
-    assert_eq!(frame.camera_info, "info-100");
+    assert_eq!(frame.depth, Some("depth-100"));
+    assert_eq!(frame.camera_info, Some("info-100"));
 }
 
 #[test]
@@ -440,6 +442,8 @@ fn with_buffer(tolerance_ns: u64, buffer_size: usize) -> Source {
         tolerance_ns,
         buffer_size,
         max_age_ns: 0,
+        depth_enabled: true,
+        camera_info_enabled: true,
     })
     .expect("valid config")
 }
@@ -497,6 +501,8 @@ fn continuous_publishes_regardless_of_max_age() {
         tolerance_ns: 10,
         buffer_size: 8,
         max_age_ns: 1,
+        depth_enabled: true,
+        camera_info_enabled: true,
     })
     .expect("valid config");
     src.start_continuous("cont");
@@ -509,4 +515,260 @@ fn continuous_publishes_regardless_of_max_age() {
 
     assert_eq!(frame.request_id, "cont");
     assert_eq!(frame.stamp_ns, 100);
+}
+
+fn optional_source(depth_enabled: bool, camera_info_enabled: bool) -> Source {
+    FrameSource::new(Config {
+        tolerance_ns: 10,
+        buffer_size: 8,
+        max_age_ns: 0,
+        depth_enabled,
+        camera_info_enabled,
+    })
+    .expect("valid config")
+}
+
+#[test]
+fn color_only_continuous_publishes_on_each_color_push() {
+    let mut src = optional_source(false, false);
+    src.start_continuous("cont");
+
+    let frame = src
+        .push_color(s(100, "color-100"))
+        .expect("color alone publishes");
+
+    assert_eq!(frame.request_id, "cont");
+    assert_eq!(frame.stamp_ns, 100);
+    assert_eq!(frame.color, "color-100");
+    assert_eq!(frame.depth, None);
+    assert_eq!(frame.camera_info, None);
+
+    let second = src
+        .push_color(s(200, "color-200"))
+        .expect("newer color publishes");
+
+    assert_eq!(second.stamp_ns, 200);
+    assert_eq!(second.color, "color-200");
+}
+
+#[test]
+fn color_only_continuous_pushes_of_disabled_inputs_publish_nothing() {
+    let mut src = optional_source(false, false);
+    src.start_continuous("cont");
+
+    assert!(src.push_depth(s(100, "depth-100")).is_none());
+    assert!(src.push_camera_info(s(100, "info-100")).is_none());
+    assert!(src.push_color(s(100, "color-100")).is_some());
+    assert!(src.push_depth(s(200, "depth-200")).is_none());
+    assert!(src.push_camera_info(s(300, "info-300")).is_none());
+    assert_eq!(src.take_backstep(), None);
+}
+
+#[test]
+fn color_only_continuous_does_not_republish_older_color_within_tolerance() {
+    let mut src = optional_source(false, false);
+    src.start_continuous("cont");
+    assert!(src.push_color(s(200, "color-200")).is_some());
+
+    assert!(src.push_color(s(195, "color-195")).is_none());
+    assert_eq!(src.take_backstep(), None);
+}
+
+#[test]
+fn color_only_backstep_beyond_tolerance_publishes_and_reports_it() {
+    let mut src = optional_source(false, false);
+    src.start_continuous("cont");
+    assert!(src.push_color(s(200, "color-200")).is_some());
+
+    let frame = src
+        .push_color(s(100, "color-100"))
+        .expect("color after a backstep is published");
+
+    assert_eq!(frame.stamp_ns, 100);
+    assert_eq!(frame.color, "color-100");
+    assert_eq!(frame.depth, None);
+    assert_eq!(frame.camera_info, None);
+    assert_eq!(
+        src.take_backstep(),
+        Some(Backstep {
+            previous_ns: 200,
+            current_ns: 100
+        })
+    );
+    assert_eq!(src.take_backstep(), None);
+}
+
+#[test]
+fn color_only_after_backstep_newer_colors_publish_from_the_new_base() {
+    let mut src = optional_source(false, false);
+    src.start_continuous("cont");
+    assert!(src.push_color(s(200, "color-200")).is_some());
+    assert!(src.push_color(s(100, "color-100")).is_some());
+    src.take_backstep();
+
+    let frame = src
+        .push_color(s(150, "color-150"))
+        .expect("newer than new base");
+
+    assert_eq!(frame.stamp_ns, 150);
+    assert_eq!(src.take_backstep(), None);
+}
+
+#[test]
+fn color_only_continuous_publishes_regardless_of_max_age() {
+    let mut src: Source = FrameSource::new(Config {
+        tolerance_ns: 10,
+        buffer_size: 8,
+        max_age_ns: 1,
+        depth_enabled: false,
+        camera_info_enabled: false,
+    })
+    .expect("valid config");
+    src.start_continuous("cont");
+
+    let frame = src
+        .push_color(s(100, "color-100"))
+        .expect("continuous has no age check");
+
+    assert_eq!(frame.stamp_ns, 100);
+}
+
+#[test]
+fn depth_disabled_continuous_publishes_when_color_and_camera_info_complete_a_set() {
+    let mut src = optional_source(false, true);
+    src.start_continuous("cont");
+
+    assert!(src.push_color(s(100, "color-100")).is_none());
+    assert!(src.push_depth(s(100, "depth-100")).is_none());
+    let frame = src
+        .push_camera_info(s(100, "info-100"))
+        .expect("completing push publishes");
+
+    assert_eq!(frame.request_id, "cont");
+    assert_eq!(frame.stamp_ns, 100);
+    assert_eq!(frame.depth, None);
+    assert_eq!(frame.camera_info, Some("info-100"));
+}
+
+#[test]
+fn depth_disabled_continuous_depth_push_publishes_nothing() {
+    let mut src = optional_source(false, true);
+    src.start_continuous("cont");
+    src.push_color(s(100, "color-100"));
+    assert!(src.push_camera_info(s(100, "info-100")).is_some());
+
+    assert!(src.push_depth(s(200, "depth-200")).is_none());
+    assert!(src.push_depth(s(-500, "depth-m500")).is_none());
+    assert_eq!(src.take_backstep(), None);
+}
+
+#[test]
+fn depth_disabled_backstep_beyond_tolerance_publishes_and_reports_it() {
+    let mut src = optional_source(false, true);
+    src.start_continuous("cont");
+    src.push_color(s(200, "color-200"));
+    assert!(src.push_camera_info(s(200, "info-200")).is_some());
+
+    assert!(src.push_color(s(100, "color-100")).is_none());
+    let frame = src
+        .push_camera_info(s(100, "info-100"))
+        .expect("set after a backstep is published");
+
+    assert_eq!(frame.stamp_ns, 100);
+    assert_eq!(frame.depth, None);
+    assert_eq!(frame.camera_info, Some("info-100"));
+    assert_eq!(
+        src.take_backstep(),
+        Some(Backstep {
+            previous_ns: 200,
+            current_ns: 100
+        })
+    );
+}
+
+#[test]
+fn camera_info_disabled_continuous_publishes_when_color_and_depth_complete_a_set() {
+    let mut src = optional_source(true, false);
+    src.start_continuous("cont");
+
+    assert!(src.push_camera_info(s(100, "info-100")).is_none());
+    assert!(src.push_color(s(100, "color-100")).is_none());
+    let frame = src
+        .push_depth(s(100, "depth-100"))
+        .expect("completing push publishes");
+
+    assert_eq!(frame.request_id, "cont");
+    assert_eq!(frame.stamp_ns, 100);
+    assert_eq!(frame.depth, Some("depth-100"));
+    assert_eq!(frame.camera_info, None);
+}
+
+#[test]
+fn camera_info_disabled_continuous_camera_info_push_publishes_nothing() {
+    let mut src = optional_source(true, false);
+    src.start_continuous("cont");
+    src.push_color(s(100, "color-100"));
+    assert!(src.push_depth(s(100, "depth-100")).is_some());
+
+    assert!(src.push_camera_info(s(200, "info-200")).is_none());
+    assert!(src.push_camera_info(s(-500, "info-m500")).is_none());
+    assert_eq!(src.take_backstep(), None);
+}
+
+#[test]
+fn camera_info_disabled_backstep_beyond_tolerance_publishes_and_reports_it() {
+    let mut src = optional_source(true, false);
+    src.start_continuous("cont");
+    src.push_color(s(200, "color-200"));
+    assert!(src.push_depth(s(200, "depth-200")).is_some());
+
+    assert!(src.push_color(s(100, "color-100")).is_none());
+    let frame = src
+        .push_depth(s(100, "depth-100"))
+        .expect("set after a backstep is published");
+
+    assert_eq!(frame.stamp_ns, 100);
+    assert_eq!(frame.depth, Some("depth-100"));
+    assert_eq!(frame.camera_info, None);
+    assert_eq!(
+        src.take_backstep(),
+        Some(Backstep {
+            previous_ns: 200,
+            current_ns: 100
+        })
+    );
+}
+
+#[test]
+fn color_only_disabled_pushes_after_start_do_not_publish_a_set_buffered_before_start() {
+    let mut src = optional_source(false, false);
+    assert!(src.push_color(s(100, "color-100")).is_none());
+    src.start_continuous("cont");
+
+    assert!(src.push_depth(s(100, "depth-100")).is_none());
+    assert!(src.push_camera_info(s(100, "info-100")).is_none());
+    let frame = src
+        .push_color(s(100, "color-100b"))
+        .expect("color push publishes");
+    assert_eq!(frame.color, "color-100b");
+}
+
+#[test]
+fn depth_disabled_push_after_start_does_not_publish_a_set_buffered_before_start() {
+    let mut src = optional_source(false, true);
+    assert!(src.push_color(s(100, "color-100")).is_none());
+    assert!(src.push_camera_info(s(100, "info-100")).is_none());
+    src.start_continuous("cont");
+
+    assert!(src.push_depth(s(100, "depth-100")).is_none());
+}
+
+#[test]
+fn camera_info_disabled_push_after_start_does_not_publish_a_set_buffered_before_start() {
+    let mut src = optional_source(true, false);
+    assert!(src.push_color(s(100, "color-100")).is_none());
+    assert!(src.push_depth(s(100, "depth-100")).is_none());
+    src.start_continuous("cont");
+
+    assert!(src.push_camera_info(s(100, "info-100")).is_none());
 }
