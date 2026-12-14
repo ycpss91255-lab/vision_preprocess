@@ -33,3 +33,10 @@ setup() {
   echo "${output}"
   [ "${status}" -eq 0 ]
 }
+
+@test "README lists pipeline_scheduler v0.2.0-rc2 as the dependency" {
+  run grep -E '^- \[pipeline_scheduler\]\(' "${RS_SRC}/README.md"
+  echo "${output}"
+  [ "${status}" -eq 0 ]
+  grep -qF ") ${PIN_TAG}：" <<<"${output}"
+}
