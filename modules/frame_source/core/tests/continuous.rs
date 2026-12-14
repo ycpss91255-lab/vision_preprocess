@@ -616,7 +616,7 @@ fn color_only_after_backstep_newer_colors_publish_from_the_new_base() {
 
 #[test]
 fn color_only_continuous_publishes_regardless_of_max_age() {
-    let mut src = FrameSource::new(Config {
+    let mut src: Source = FrameSource::new(Config {
         tolerance_ns: 10,
         buffer_size: 8,
         max_age_ns: 1,
