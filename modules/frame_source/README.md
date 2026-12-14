@@ -20,7 +20,7 @@ port 與 `module.toml` 一致；topic 名稱由參數 `topics.<dir>.<port>` 決�
 | 輸入 | `camera_info` | `sensor_msgs/msg/CameraInfo` | `~/input/camera_info` | 相機內參 |
 | 輸出 | `frame` | `vision_interfaces/msg/Frame` | `~/output/frame` | 時間戳相符的一組，帶 `request_id` |
 
-depth 與 camera_info 可由 `inputs.depth.enabled`、`inputs.camera_info.enabled` 關閉：關閉的輸入不訂閱、不參與配對，關閉的輸入在 `Frame` 中是空訊息（該型別的預設值）；color 一定開啟。
+depth 與 camera_info 可由 `inputs.depth.enabled`、`inputs.camera_info.enabled` 關閉：關閉的輸入不訂閱、不參與配對，在 `Frame` 中是空訊息（該型別的預設值）；color 一定開啟。
 
 三個輸入都是外部輸入、不帶 `request_id`：排程器整合套件不配對它們，ONCE 不等它們到達；node 自己保留每個輸入最近 `buffer_size` 則。
 
@@ -31,7 +31,7 @@ depth 與 camera_info 可由 `inputs.depth.enabled`、`inputs.camera_info.enable
 | `header.request_id` | 指令的 `request_id`（CONTINUOUS 時是啟動它的 `request_id`） |
 | `header.stamp` | 彩色影像的 `header.stamp` |
 | `header.frame_id` | 彩色影像的 `header.frame_id` |
-| `color`、`depth`、`camera_info` | 收到的原訊息，不修改 |
+| `color`、`depth`、`camera_info` | 收到的原訊息，不修改；關閉的輸入為空訊息 |
 
 時間戳比較用奈秒（`sec * 1e9 + nanosec`）；一組三者的差距是最大與最小時間戳之差。
 
