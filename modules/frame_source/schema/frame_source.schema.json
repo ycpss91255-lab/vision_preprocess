@@ -107,6 +107,22 @@
         "scheduler": {
           "$ref": "#/definitions/scheduler"
         },
+        "inputs": {
+          "type": "object",
+          "properties": {
+            "depth": {
+              "$ref": "#/definitions/input_switch"
+            },
+            "camera_info": {
+              "$ref": "#/definitions/input_switch"
+            }
+          },
+          "required": [
+            "depth",
+            "camera_info"
+          ],
+          "additionalProperties": false
+        },
         "topics": {
           "type": "object",
           "properties": {
@@ -197,8 +213,22 @@
         "buffer_size",
         "max_age_ns",
         "scheduler",
+        "inputs",
         "topics",
         "qos"
+      ],
+      "additionalProperties": false
+    },
+    "input_switch": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether this input is subscribed; when false the Frame carries an empty message for it."
+        }
+      },
+      "required": [
+        "enabled"
       ],
       "additionalProperties": false
     }

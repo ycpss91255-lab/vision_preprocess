@@ -20,6 +20,8 @@ port 與 `module.toml` 一致；topic 名稱由參數 `topics.<dir>.<port>` 決�
 | 輸入 | `camera_info` | `sensor_msgs/msg/CameraInfo` | `~/input/camera_info` | 相機內參 |
 | 輸出 | `frame` | `vision_interfaces/msg/Frame` | `~/output/frame` | 時間戳相符的一組，帶 `request_id` |
 
+depth 與 camera_info 可由 `inputs.depth.enabled`、`inputs.camera_info.enabled` 關閉：關閉的輸入不訂閱、不參與配對，在 `Frame` 中是空訊息（該型別的預設值）；color 一定開啟。
+
 三個輸入都是外部輸入、不帶 `request_id`：排程器整合套件不配對它們，ONCE 不等它們到達；node 自己保留每個輸入最近 `buffer_size` 則。
 
 `Frame` 的內容：
@@ -29,7 +31,7 @@ port 與 `module.toml` 一致；topic 名稱由參數 `topics.<dir>.<port>` 決�
 | `header.request_id` | 指令的 `request_id`（CONTINUOUS 時是啟動它的 `request_id`） |
 | `header.stamp` | 彩色影像的 `header.stamp` |
 | `header.frame_id` | 彩色影像的 `header.frame_id` |
-| `color`、`depth`、`camera_info` | 收到的原訊息，不修改 |
+| `color`、`depth`、`camera_info` | 收到的原訊息，不修改；關閉的輸入為空訊息 |
 
 時間戳比較用奈秒（`sec * 1e9 + nanosec`）；一組三者的差距是最大與最小時間戳之差。
 
@@ -69,6 +71,8 @@ CONTINUOUS 只發布 color 時間戳比上次發布更新的組；晚到、比�
 | `scheduler.node` | `/vision/pipeline_scheduler` | 排程器的絕對 node 名稱；由部署參數檔覆蓋 |
 | `scheduler.wiring.enabled` | `true` | 是否套用排程器的接線公告（第 4 層） |
 | `scheduler.input_buffer` | `8` | 每個配對輸入 port 保留的 request_id 數，≥ 1。本 node 沒有配對輸入，但整合套件要求有值 |
+| `inputs.depth.enabled` | `true` | 是否訂閱 depth；`false` 時 `Frame.depth` 為空訊息 |
+| `inputs.camera_info.enabled` | `true` | 是否訂閱 camera_info；`false` 時 `Frame.camera_info` 為空訊息 |
 | `topics.<dir>.<port>` | `~/<dir>/<port>` | 各 port 的 topic 名稱，例 `topics.input.color` = `~/input/color` |
 | `qos.{input,output}.*.reliability` | 輸入 `best_effort`、輸出 `reliable` | `reliable` 或 `best_effort` |
 | `qos.{input,output}.*.durability` | `volatile` | `volatile` 或 `transient_local` |
@@ -108,6 +112,18 @@ ros2 launch frame_source_ros frame_source.launch.xml
 ros2 launch frame_source_ros frame_source.launch.xml deploy_param_file:=<部署參數檔>
 # 或直接執行
 ros2 run frame_source_ros frame_source --ros-args --params-file <參數檔>
+```
+
+只用 RGB 時，在部署參數檔關閉 depth 與 camera_info（範例值）：
+
+```yaml
+/**:
+  ros__parameters:
+    inputs:
+      depth:
+        enabled: false
+      camera_info:
+        enabled: false
 ```
 
 launch 檔不設 namespace，由呼叫端（例 `push-ros-namespace`）決定。

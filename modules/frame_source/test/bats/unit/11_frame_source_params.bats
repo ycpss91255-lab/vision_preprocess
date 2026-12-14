@@ -190,3 +190,42 @@ for group in ("topics", "qos"):
   echo "${output}"
   [ "${status}" -eq 0 ]
 }
+
+@test "param file sets inputs.depth.enabled and inputs.camera_info.enabled to true" {
+  run python3 -c '
+import json, sys, yaml
+p = yaml.safe_load(open(sys.argv[1]))["/**"]["ros__parameters"]
+got = {k: v.get("enabled") if isinstance(v, dict) else v for k, v in p.get("inputs", {}).items()}
+print(json.dumps(got, sort_keys=True))
+if got != {"depth": True, "camera_info": True}:
+    sys.exit("inputs %s, want depth and camera_info enabled: true" % got)
+' "${CONFIG}"
+  echo "${output}"
+  [ "${status}" -eq 0 ]
+}
+
+@test "schema rejects a param file without inputs.depth.enabled or inputs.camera_info.enabled" {
+  rejected inputs 'p["inputs"]["depth"].pop("enabled")'
+  rejected inputs 'p["inputs"]["camera_info"].pop("enabled")'
+  rejected inputs 'p["inputs"].pop("depth")'
+  rejected inputs 'p["inputs"].pop("camera_info")'
+  rejected inputs 'p.pop("inputs")'
+}
+
+@test "schema rejects a non-boolean inputs.<port>.enabled (int, string)" {
+  rejected inputs 'p["inputs"]["depth"]["enabled"] = 1'
+  rejected inputs 'p["inputs"]["depth"]["enabled"] = "false"'
+  rejected inputs 'p["inputs"]["camera_info"]["enabled"] = 0'
+  rejected inputs 'p["inputs"]["camera_info"]["enabled"] = "true"'
+}
+
+@test "schema accepts inputs.depth.enabled and inputs.camera_info.enabled false" {
+  accepted 'p["inputs"]["depth"]["enabled"] = False; p["inputs"]["camera_info"]["enabled"] = False'
+  accepted 'p["inputs"]["depth"]["enabled"] = False'
+  accepted 'p["inputs"]["camera_info"]["enabled"] = False'
+}
+
+@test "schema rejects inputs.color (color is always on) and unknown keys under inputs.<port>" {
+  rejected inputs 'p["inputs"]["color"] = {"enabled": True}'
+  rejected inputs 'p["inputs"]["depth"]["topic"] = "~/input/depth"'
+}

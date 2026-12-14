@@ -17,7 +17,9 @@ SCHED_NS, SCHED_NAME = '/e2e', 'pipeline_scheduler'
 SCHED = f'{SCHED_NS}/{SCHED_NAME}'
 STEP = 'frame_e2e'
 NODE_NAME, NODE = 'frame_source', '/t/frame_source'
-IN = {p: f'{NODE}/input/{p}' for p in ('color', 'depth', 'camera_info')}
+PORTS = ('color', 'depth', 'camera_info')
+IN = {p: f'{NODE}/input/{p}' for p in PORTS}
+EMPTY = {'depth': Image(), 'camera_info': CameraInfo()}
 OUT = f'{NODE}/output/frame'
 
 CMD_QOS = QoSProfile(reliability=ReliabilityPolicy.RELIABLE,
@@ -52,8 +54,9 @@ def header(sec, nanosec, frame_id='cam'):
 
 
 class Fake(Node):
-    def __init__(self):
+    def __init__(self, inputs=PORTS):
         super().__init__(SCHED_NAME, namespace=SCHED_NS)
+        self.inputs = tuple(inputs)
         self.cmd_pub = self.create_publisher(StepCommand, '~/step_command', CMD_QOS)
         self.wiring_pub = self.create_publisher(Wiring, '~/wiring', WIRING_QOS)
         self.statuses = []
@@ -109,7 +112,7 @@ class Fake(Node):
         self.spin_for(0.1)
 
     def send_set(self, sec, nanosec=0):
-        for port in ('color', 'depth', 'camera_info'):
+        for port in self.inputs:
             self.send(port, sec, nanosec)
 
 
@@ -138,7 +141,7 @@ def ready(f):
                 and f.node_subs(f'{SCHED}/wiring')
                 and f.node_pubs(f'{SCHED}/step_status')
                 and f.cmd_pub.get_subscription_count() >= 1
-                and all(p.get_subscription_count() >= 1 for p in f.pubs.values())
+                and all(f.pubs[p].get_subscription_count() >= 1 for p in f.inputs)
                 and f.count_publishers(OUT) >= 1, 30)
     if not up:
         fail(name, f'step_command subs={len(f.node_subs(SCHED + "/step_command"))} '
@@ -152,17 +155,31 @@ def ready(f):
 
 
 def scenario_endpoints(f, _args):
-    name = 'ports via StepNode keep ~/input/<port> and ~/output/frame'
+    name = (f'ports via StepNode keep ~/input/<port> and ~/output/frame; '
+            f'subscribes only {list(f.inputs)}')
+    f.spin_for(1.0)
     subs = {p: len(f.node_subs(t)) for p, t in IN.items()}
     pubs = len(f.node_pubs(OUT))
-    if all(n == 1 for n in subs.values()) and pubs == 1:
+    want = {p: 1 if p in f.inputs else 0 for p in PORTS}
+    if subs == want and pubs == 1:
         ok(name)
     else:
         fail(name, f'subs={subs} frame pubs={pubs}')
 
 
+def inputs_ok(f, frame):
+    for p in ('depth', 'camera_info'):
+        if p in f.inputs:
+            if stamp(getattr(frame, p).header.stamp) == (0, 0):
+                return False
+        elif getattr(frame, p) != EMPTY[p]:
+            return False
+    return 'depth' not in f.inputs or list(frame.depth.data) == [4, 5]
+
+
 def scenario_once(f, _args):
-    name = 'one color/depth/camera_info set, ONCE(r1) -> Frame with r1, STARTED then DONE'
+    name = (f'one set of {list(f.inputs)}, ONCE(r1) -> Frame with r1, '
+            f'disabled inputs empty, STARTED then DONE')
     f.send_set(100, 0)
     f.spin_for(1.0)
     f.command('r1', StepCommand.ONCE)
@@ -177,10 +194,10 @@ def scenario_once(f, _args):
             and stamp(fr[0].header.stamp) == (100, 0)
             and fr[0].header.frame_id == 'cam'
             and stamp(fr[0].color.header.stamp) == (100, 0)
-            and stamp(fr[0].depth.header.stamp) == (100, 0)
-            and stamp(fr[0].camera_info.header.stamp) == (100, 0)
+            and all(stamp(getattr(fr[0], p).header.stamp) == (100, 0)
+                    for p in f.inputs)
             and list(fr[0].color.data) == [1, 2, 3]
-            and list(fr[0].depth.data) == [4, 5])
+            and inputs_ok(f, fr[0]))
     if good:
         ok(name)
     else:
@@ -255,7 +272,8 @@ def scenario_continuous(f, _args):
     fr = f.frames
     if (states(got) == ['STARTED'] and got[0].step == STEP
             and [x.header.request_id for x in fr] == ['r2', 'r2']
-            and [stamp(x.header.stamp) for x in fr] == [(200, 0), (201, 0)]):
+            and [stamp(x.header.stamp) for x in fr] == [(200, 0), (201, 0)]
+            and all(inputs_ok(f, x) for x in fr)):
         ok(name)
     else:
         fail(name, f'status={fmt(got)} frames={frames_fmt(fr)}')
@@ -288,11 +306,15 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('scenario', choices=sorted(SCENARIOS))
     ap.add_argument('--tolerance-ns', type=int, default=None)
+    ap.add_argument('--inputs', default=','.join(PORTS))
     args = ap.parse_args()
+    inputs = args.inputs.split(',')
+    if inputs[0] != 'color' or not set(inputs) <= set(PORTS):
+        ap.error(f'--inputs must start with color and name only {PORTS}')
     if args.scenario == 'tolerance' and args.tolerance_ns is None:
         ap.error('tolerance needs --tolerance-ns')
     rclpy.init()
-    f = Fake()
+    f = Fake(inputs)
     if ready(f):
         SCENARIOS[args.scenario](f, args)
     f.destroy_node()

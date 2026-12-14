@@ -60,6 +60,12 @@ broken default_only_as_prefix 's/| `buffer_size` | 10 |/| `buffer_size` | 100 |/
 broken pattern_missing '/`topics.<dir>.<port>`/d' "parameter topics.input.color"
 broken pattern_too_narrow 's/qos.{input,output}.\*.reliability/qos.output.*.reliability/' "parameter qos.input.color.reliability"
 broken backstep_missing '/倒退/d' "CONTINUOUS backstep beyond tolerance_ns is published with a warn log"
+broken inputs_param_missing '/`inputs.depth.enabled`/d' "parameter inputs.depth.enabled with its default true"
+broken inputs_default_from_param_file '/^      depth:$/,/enabled/s/true/false/' "parameter inputs.depth.enabled with its default false" config/frame_source.param.yaml
+broken empty_msg_missing '/空訊息/d' "disabled depth / camera_info are published as empty messages"
+broken example_missing '/^```yaml/,/^```$/d' "color-only example param file"
+broken example_depth_on '/^      depth:$/,/enabled/s/false/true/' "color-only example param file"
+broken example_not_yaml 's/^```yaml/```sh/' "color-only example param file"
 broken home_path 's/^Fixture for/See \/home\/someone\/ws for/' "no home directory path"
 broken home_tilde 's/^Fixture for/See ~\/ws for/' "no home directory path"
 broken root_no_link 's/(modules\/frame_source\/README.md)//' "root README lists frame_source" ROOT_README.md
