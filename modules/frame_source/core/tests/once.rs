@@ -9,6 +9,8 @@ fn source(tolerance_ns: u64, buffer_size: usize) -> Source {
         tolerance_ns,
         buffer_size,
         max_age_ns: 0,
+        depth_enabled: true,
+        camera_info_enabled: true,
     })
     .expect("valid config")
 }
@@ -33,6 +35,8 @@ fn zero_buffer_size_is_rejected_with_config_error() {
         tolerance_ns: 10,
         buffer_size: 0,
         max_age_ns: 0,
+        depth_enabled: true,
+        camera_info_enabled: true,
     });
     assert!(matches!(result, Err(ConfigError::ZeroBufferSize)));
 }
@@ -49,8 +53,8 @@ fn once_with_one_matching_message_per_input_returns_frame_with_request_id_stamp_
     assert_eq!(frame.request_id, "req-1");
     assert_eq!(frame.stamp_ns, 5_000);
     assert_eq!(frame.color, "color-5000");
-    assert_eq!(frame.depth, "depth-5000");
-    assert_eq!(frame.camera_info, "info-5000");
+    assert_eq!(frame.depth, Some("depth-5000"));
+    assert_eq!(frame.camera_info, Some("info-5000"));
 }
 
 #[test]
@@ -134,8 +138,8 @@ fn once_with_spread_exactly_equal_to_tolerance_succeeds() {
 
     assert_eq!(frame.request_id, "req-edge");
     assert_eq!(frame.stamp_ns, 1_000);
-    assert_eq!(frame.depth, "depth-1100");
-    assert_eq!(frame.camera_info, "info-1050");
+    assert_eq!(frame.depth, Some("depth-1100"));
+    assert_eq!(frame.camera_info, Some("info-1050"));
 }
 
 #[test]
@@ -166,8 +170,8 @@ fn once_picks_newest_color_that_has_a_matching_set() {
 
     assert_eq!(frame.stamp_ns, 300);
     assert_eq!(frame.color, "color-300");
-    assert_eq!(frame.depth, "depth-300");
-    assert_eq!(frame.camera_info, "info-300");
+    assert_eq!(frame.depth, Some("depth-300"));
+    assert_eq!(frame.camera_info, Some("info-300"));
 }
 
 #[test]
@@ -183,8 +187,8 @@ fn once_falls_back_to_previous_color_when_newest_color_has_no_matching_depth() {
 
     assert_eq!(frame.stamp_ns, 100);
     assert_eq!(frame.color, "color-100");
-    assert_eq!(frame.depth, "depth-100");
-    assert_eq!(frame.camera_info, "info-100");
+    assert_eq!(frame.depth, Some("depth-100"));
+    assert_eq!(frame.camera_info, Some("info-100"));
 }
 
 #[test]
@@ -199,8 +203,8 @@ fn once_for_a_given_color_picks_closest_depth_and_camera_info() {
 
     let frame = src.once("req-1", NOW_NS).expect("frame");
 
-    assert_eq!(frame.depth, "depth-1005");
-    assert_eq!(frame.camera_info, "info-998");
+    assert_eq!(frame.depth, Some("depth-1005"));
+    assert_eq!(frame.camera_info, Some("info-998"));
 }
 
 #[test]
@@ -243,6 +247,8 @@ fn aged_source(max_age_ns: u64) -> Source {
         tolerance_ns: 100,
         buffer_size: 4,
         max_age_ns,
+        depth_enabled: true,
+        camera_info_enabled: true,
     })
     .expect("valid config")
 }

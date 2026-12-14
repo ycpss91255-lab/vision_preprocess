@@ -9,6 +9,8 @@ fn source(tolerance_ns: u64) -> Source {
         tolerance_ns,
         buffer_size: 8,
         max_age_ns: 0,
+        depth_enabled: true,
+        camera_info_enabled: true,
     })
     .expect("valid config")
 }
@@ -31,8 +33,8 @@ fn continuous_push_completing_a_set_returns_frame_with_start_request_id() {
     assert_eq!(frame.request_id, "cont");
     assert_eq!(frame.stamp_ns, 100);
     assert_eq!(frame.color, "color-100");
-    assert_eq!(frame.depth, "depth-100");
-    assert_eq!(frame.camera_info, "info-100");
+    assert_eq!(frame.depth, Some("depth-100"));
+    assert_eq!(frame.camera_info, Some("info-100"));
 }
 
 #[test]
@@ -102,8 +104,8 @@ fn continuous_publishes_newer_color_set_with_same_request_id() {
     assert_eq!(second.request_id, "cont");
     assert_eq!(second.stamp_ns, 200);
     assert_eq!(second.color, "color-200");
-    assert_eq!(second.depth, "depth-200");
-    assert_eq!(second.camera_info, "info-200");
+    assert_eq!(second.depth, Some("depth-200"));
+    assert_eq!(second.camera_info, Some("info-200"));
 }
 
 #[test]
@@ -202,7 +204,7 @@ fn continuous_publishes_when_a_depth_within_tolerance_arrives_after_an_out_of_to
 
     assert_eq!(frame.request_id, "cont");
     assert_eq!(frame.stamp_ns, 100);
-    assert_eq!(frame.depth, "depth-105");
+    assert_eq!(frame.depth, Some("depth-105"));
 }
 
 #[test]
@@ -221,7 +223,7 @@ fn continuous_push_completing_two_sets_at_once_publishes_only_the_newest() {
     assert_eq!(frame.request_id, "cont");
     assert_eq!(frame.stamp_ns, 200);
     assert_eq!(frame.color, "color-200");
-    assert_eq!(frame.depth, "depth-200");
+    assert_eq!(frame.depth, Some("depth-200"));
     assert!(src.push_depth(s(99, "depth-99")).is_none());
 }
 
@@ -239,7 +241,7 @@ fn set_buffered_before_start_is_published_on_first_push_after_start() {
 
     assert_eq!(frame.request_id, "cont");
     assert_eq!(frame.stamp_ns, 100);
-    assert_eq!(frame.camera_info, "info-100b");
+    assert_eq!(frame.camera_info, Some("info-100b"));
 }
 
 #[test]
@@ -281,8 +283,8 @@ fn backstep_beyond_tolerance_publishes_the_older_set() {
     assert_eq!(frame.request_id, "cont");
     assert_eq!(frame.stamp_ns, 100);
     assert_eq!(frame.color, "color-100");
-    assert_eq!(frame.depth, "depth-100");
-    assert_eq!(frame.camera_info, "info-100");
+    assert_eq!(frame.depth, Some("depth-100"));
+    assert_eq!(frame.camera_info, Some("info-100"));
 }
 
 #[test]
@@ -440,6 +442,8 @@ fn with_buffer(tolerance_ns: u64, buffer_size: usize) -> Source {
         tolerance_ns,
         buffer_size,
         max_age_ns: 0,
+        depth_enabled: true,
+        camera_info_enabled: true,
     })
     .expect("valid config")
 }
@@ -497,6 +501,8 @@ fn continuous_publishes_regardless_of_max_age() {
         tolerance_ns: 10,
         buffer_size: 8,
         max_age_ns: 1,
+        depth_enabled: true,
+        camera_info_enabled: true,
     })
     .expect("valid config");
     src.start_continuous("cont");

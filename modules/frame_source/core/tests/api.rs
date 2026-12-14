@@ -10,6 +10,8 @@ fn source() -> Source {
         tolerance_ns: 10,
         buffer_size: 4,
         max_age_ns: 0,
+        depth_enabled: true,
+        camera_info_enabled: true,
     })
     .expect("valid config")
 }

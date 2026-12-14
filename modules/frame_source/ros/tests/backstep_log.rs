@@ -65,6 +65,8 @@ fn continuous_backstep_logs_one_warn_with_both_stamps_and_publishes() {
         tolerance_ns: 1_000,
         buffer_size: 4,
         max_age_ns: 0,
+        depth_enabled: true,
+        camera_info_enabled: true,
     })
     .expect("valid config");
     h.on_continuous_start("c1");
