@@ -77,28 +77,20 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         "color",
         feed(&hooks, &publish, Hooks::on_color),
     )?;
-    let _depth = depth_enabled
-        .get()
-        .then(|| {
-            input(
-                &node,
-                &step,
-                "depth",
-                feed(&hooks, &publish, Hooks::on_depth),
-            )
-        })
-        .transpose()?;
-    let _camera_info = camera_info_enabled
-        .get()
-        .then(|| {
-            input(
-                &node,
-                &step,
-                "camera_info",
-                feed(&hooks, &publish, Hooks::on_camera_info),
-            )
-        })
-        .transpose()?;
+    let _depth = optional_input(
+        depth_enabled.get(),
+        &node,
+        &step,
+        "depth",
+        feed(&hooks, &publish, Hooks::on_depth),
+    )?;
+    let _camera_info = optional_input(
+        camera_info_enabled.get(),
+        &node,
+        &step,
+        "camera_info",
+        feed(&hooks, &publish, Hooks::on_camera_info),
+    )?;
 
     {
         let hooks = Arc::clone(&hooks);
@@ -188,6 +180,22 @@ where
     let params = PortParams::input(node, port)?;
     step.input(port, params.topic.as_str(), params.qos.profile(), callback)?;
     Ok(params)
+}
+
+fn optional_input<M, F>(
+    enabled: bool,
+    node: &Node,
+    step: &StepNode,
+    port: &str,
+    callback: F,
+) -> Result<Option<PortParams>, Box<dyn std::error::Error>>
+where
+    M: Message,
+    F: Fn(M) + Send + Sync + 'static,
+{
+    enabled
+        .then(|| input(node, step, port, callback))
+        .transpose()
 }
 
 fn feed<M, P>(
