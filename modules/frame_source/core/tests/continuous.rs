@@ -738,3 +738,37 @@ fn camera_info_disabled_backstep_beyond_tolerance_publishes_and_reports_it() {
         })
     );
 }
+
+#[test]
+fn color_only_disabled_pushes_after_start_do_not_publish_a_set_buffered_before_start() {
+    let mut src = optional_source(false, false);
+    assert!(src.push_color(s(100, "color-100")).is_none());
+    src.start_continuous("cont");
+
+    assert!(src.push_depth(s(100, "depth-100")).is_none());
+    assert!(src.push_camera_info(s(100, "info-100")).is_none());
+    let frame = src
+        .push_color(s(100, "color-100b"))
+        .expect("color push publishes");
+    assert_eq!(frame.color, "color-100b");
+}
+
+#[test]
+fn depth_disabled_push_after_start_does_not_publish_a_set_buffered_before_start() {
+    let mut src = optional_source(false, true);
+    assert!(src.push_color(s(100, "color-100")).is_none());
+    assert!(src.push_camera_info(s(100, "info-100")).is_none());
+    src.start_continuous("cont");
+
+    assert!(src.push_depth(s(100, "depth-100")).is_none());
+}
+
+#[test]
+fn camera_info_disabled_push_after_start_does_not_publish_a_set_buffered_before_start() {
+    let mut src = optional_source(true, false);
+    assert!(src.push_color(s(100, "color-100")).is_none());
+    assert!(src.push_depth(s(100, "depth-100")).is_none());
+    src.start_continuous("cont");
+
+    assert!(src.push_camera_info(s(100, "info-100")).is_none());
+}
