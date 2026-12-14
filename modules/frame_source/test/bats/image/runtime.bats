@@ -41,6 +41,20 @@ teardown() {
   [ -z "${output}" ]
 }
 
+@test "runtime image: runs as a non-root user with a writable home" {
+  require_built "${RUNTIME_IMAGE}"
+  local user
+  user="$(docker inspect -f '{{.Config.User}}' "${RUNTIME_IMAGE}")"
+  echo "User=${user}"
+  [ -n "${user}" ]
+  [[ "${user%%:*}" != root && "${user%%:*}" != 0 ]]
+  run rt_sh 'id -u; test -w "${HOME}" && echo writable'
+  echo "${output}"
+  [ "${status}" -eq 0 ]
+  [ "${lines[0]}" != 0 ]
+  [ "${lines[1]}" = writable ]
+}
+
 @test "runtime image: frame_source and node_ready are installed and resolve their libraries" {
   require_built "${RUNTIME_IMAGE}"
   run rt_sh 'ros2 pkg executables frame_source_ros'

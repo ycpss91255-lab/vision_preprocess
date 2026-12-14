@@ -44,6 +44,12 @@ wait_ready() {
   return 1
 }
 
+@test "smoke: runs as a non-root user" {
+  run id -u
+  echo "uid=${output}"
+  [ "${output}" != 0 ]
+}
+
 @test "smoke: launched with the default params the node becomes ready" {
   start_default
   wait_ready
