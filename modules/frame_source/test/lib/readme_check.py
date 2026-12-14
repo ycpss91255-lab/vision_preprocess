@@ -5,7 +5,7 @@ import sys
 import tomli
 import yaml
 
-DOCUMENTED = re.compile(r"^(tolerance_ns|buffer_size|max_age_ns|scheduler\..+)$")
+DOCUMENTED = re.compile(r"^(tolerance_ns|buffer_size|max_age_ns|scheduler\..+|inputs\..+)$")
 HEADINGS = {
     "用途": r"用途",
     "輸入輸出": r"輸入(與|和|及)?輸出",
@@ -58,6 +58,23 @@ def pattern_regex(token):
     return re.compile(out + r"\Z")
 
 
+def yaml_blocks(text):
+    for body in re.findall(r"^```ya?ml[^\n]*\n(.*?)^```", text, re.S | re.M):
+        try:
+            yield yaml.safe_load(body)
+        except yaml.YAMLError:
+            continue
+
+
+def color_only(doc):
+    try:
+        inputs = doc["/**"]["ros__parameters"]["inputs"]
+        return (inputs["depth"]["enabled"] is False
+                and inputs["camera_info"]["enabled"] is False)
+    except (KeyError, TypeError):
+        return False
+
+
 def check_module_readme(mod, text):
     lines = text.splitlines()
 
@@ -105,6 +122,19 @@ def check_module_readme(mod, text):
         ok(name)
     else:
         fail(name, "no line mentions 倒退 together with tolerance_ns and warn")
+
+    name = "disabled depth / camera_info are published as empty messages"
+    if any("關閉" in l and "空訊息" in l for l in lines):
+        ok(name)
+    else:
+        fail(name, "no line mentions 關閉 together with 空訊息")
+
+    name = "color-only example param file (inputs.depth/camera_info.enabled false)"
+    if any(color_only(d) for d in yaml_blocks(text)):
+        ok(name)
+    else:
+        fail(name, "no ```yaml block with /**.ros__parameters.inputs."
+                   "{depth,camera_info}.enabled: false")
 
     bad = [f"{i}: {l.strip()}" for i, l in enumerate(lines, 1) if HOME_PATH.search(l)]
     if bad:
