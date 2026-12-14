@@ -14,5 +14,5 @@ frame_source_core = { path = "core" }
 rclrs = "0.8"
 libc = "0.2"
 log = { version = "0.4", features = ["std"] }
-pipeline_scheduler_step = { git = "https://github.com/ycpss91255-lab/pipeline_scheduler", tag = "v0.1.1" }
+pipeline_scheduler_step = { git = "https://github.com/ycpss91255-lab/pipeline_scheduler", tag = "v0.2.0-rc1" }
 ros-env = "0.3"

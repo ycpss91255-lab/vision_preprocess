@@ -126,4 +126,4 @@ ros2 run frame_source_ros node_ready /vision/frame_source   # 0 就緒、1 未�
 
 - `ghcr.io/ycpss91255-lab/ros_node-rs:main-rust-base`：ROS 2 Humble、Rust 1.85、rclrs 0.8 的建置映像
 - [vision_interfaces](https://github.com/ycpss91255-lab/vision_interfaces) v0.1.0：`Frame`、`RequestHeader`（映像內 colcon build，Rust 經 ros-env 0.3）
-- [pipeline_scheduler](https://github.com/ycpss91255-lab/pipeline_scheduler) v0.1.1：整合套件 `pipeline_scheduler_step`（Cargo git 相依）與 `pipeline_scheduler_msgs`（映像內 colcon build）
+- [pipeline_scheduler](https://github.com/ycpss91255-lab/pipeline_scheduler) v0.2.0-rc1：整合套件 `pipeline_scheduler_step`（Cargo git 相依）與 `pipeline_scheduler_msgs`（映像內 colcon build）
