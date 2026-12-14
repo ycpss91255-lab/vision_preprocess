@@ -9,7 +9,7 @@ runtime_image := "frame_source-runtime:" + branch_tag
 runtime_test_image := "frame_source-runtime-test:" + branch_tag
 test_tools_image := "ghcr.io/ycpss91255-lab/test-tools:main"
 dir := justfile_directory()
-run := "docker run --rm --network none -u $(id -u):$(id -g) -e HOME=/tmp -e CARGO_TARGET_DIR=/tmp/target -e CARGO_NET_OFFLINE=true -v " + dir + ":/work:ro -w /work"
+run := "docker run --rm --network none --ipc private -u $(id -u):$(id -g) -e HOME=/tmp -e CARGO_TARGET_DIR=/tmp/target -e CARGO_NET_OFFLINE=true -v " + dir + ":/work:ro -w /work"
 ros := "source /opt/ros/${ROS_DISTRO}/setup.bash && source /opt/vision_interfaces/install/setup.bash && source /opt/pipeline_scheduler_msgs/install/setup.bash && "
 
 build-image:
@@ -30,7 +30,7 @@ test-image:
     net="frame_source-image-{{uuid()}}"
     docker network create --driver bridge "${net}" >/dev/null
     trap 'docker network rm "${net}" >/dev/null' EXIT
-    docker run --rm --network "${net}" -v /var/run/docker.sock:/var/run/docker.sock -v {{dir}}:/src/frame_source:ro -e MOD_SRC=/src/frame_source -e RUNTIME_IMAGE="{{runtime_image}}" -e RUNTIME_TEST_IMAGE="{{runtime_test_image}}" {{test_tools_image}} bats --print-output-on-failure /src/frame_source/test/bats/image
+    docker run --rm --network "${net}" --ipc private -v /var/run/docker.sock:/var/run/docker.sock -v {{dir}}:/src/frame_source:ro -e MOD_SRC=/src/frame_source -e RUNTIME_IMAGE="{{runtime_image}}" -e RUNTIME_TEST_IMAGE="{{runtime_test_image}}" {{test_tools_image}} bats --print-output-on-failure /src/frame_source/test/bats/image
 
 test-readme: build-test-image
     {{run}} -v "{{dir}}/../../README.md:/repo/README.md:ro" {{test_image}} sh test/sh/readme_test.sh /repo/README.md
