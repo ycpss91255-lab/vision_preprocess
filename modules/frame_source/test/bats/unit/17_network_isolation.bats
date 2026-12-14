@@ -32,6 +32,20 @@ assert_recipe_isolated() {
   [ "${bad}" -eq 0 ]
 }
 
+networks_removed_in_teardown() {
+  local dir="$1" created fns body f
+  created="$(grep -lE 'docker network create' "${dir}"/*.bats "${dir}"/*.bash || true)"
+  [ -n "${created}" ] || return 0
+  fns="$(cat "${dir}"/*.bats "${dir}"/*.bash | awk '/^[A-Za-z_][A-Za-z0-9_]*\(\)/{n=$1; sub(/\(\).*/, "", n)} /docker network rm/{print n}' | sort -u)"
+  body="$(cat "${dir}"/*.bats "${dir}"/*.bash | awk '/^(teardown|teardown_file)\(\)/{t=1} t{print} /^}/{t=0}')"
+  grep -q 'docker network rm' <<<"${body}" && return 0
+  for f in ${fns}; do
+    grep -qw "${f}" <<<"${body}" && return 0
+  done
+  echo "networks created in: ${created}; not removed from teardown/teardown_file"
+  return 1
+}
+
 @test "network: every docker run reached by module just test uses --network none or a dedicated network" {
   assert_recipe_isolated test
 }
@@ -60,15 +74,5 @@ assert_recipe_isolated() {
 }
 
 @test "network: a network the image suite creates is removed in a teardown" {
-  local created fns body f
-  created="$(grep -lE 'docker network create' "${IMG_DIR}"/*.bats "${IMG_DIR}"/*.bash || true)"
-  [ -n "${created}" ] || return 0
-  fns="$(cat "${IMG_DIR}"/*.bats "${IMG_DIR}"/*.bash | awk '/^[A-Za-z_][A-Za-z0-9_]*\(\)/{n=$1; sub(/\(\).*/, "", n)} /docker network rm/{print n}' | sort -u)"
-  body="$(cat "${IMG_DIR}"/*.bats "${IMG_DIR}"/*.bash | awk '/^(teardown|teardown_file)\(\)/{t=1} t{print} /^}/{t=0}')"
-  grep -q 'docker network rm' <<<"${body}" && return 0
-  for f in ${fns}; do
-    grep -qw "${f}" <<<"${body}" && return 0
-  done
-  echo "networks created in: ${created}; not removed from teardown/teardown_file"
-  false
+  networks_removed_in_teardown "${IMG_DIR}"
 }
