@@ -45,6 +45,9 @@ impl<C: Clone, D: Clone, I: Clone> FrameSource<C, D, I> {
     }
 
     pub fn push_depth(&mut self, msg: Stamped<D>) -> Option<Frame<C, D, I>> {
+        if !self.config.depth_enabled {
+            return None;
+        }
         if self.is_behind_last(msg.stamp_ns) {
             push_bounded(&mut self.behind_depth, msg.clone(), self.config.buffer_size);
         }
@@ -53,6 +56,9 @@ impl<C: Clone, D: Clone, I: Clone> FrameSource<C, D, I> {
     }
 
     pub fn push_camera_info(&mut self, msg: Stamped<I>) -> Option<Frame<C, D, I>> {
+        if !self.config.camera_info_enabled {
+            return None;
+        }
         if self.is_behind_last(msg.stamp_ns) {
             push_bounded(
                 &mut self.behind_camera_info,
