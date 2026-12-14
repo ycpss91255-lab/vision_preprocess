@@ -10,6 +10,8 @@ import yaml
 
 BASE_VERSION = "v0.43.0-rc9"
 WORKER = "ycpss91255-lab/base/.github/workflows/build-worker.yaml@" + BASE_VERSION
+PUBLISHER = "ycpss91255-lab/base/.github/workflows/publish-worker.yaml@" + BASE_VERSION
+VENDORED_PUBLISHER = ".base/.github/workflows/publish-worker.yaml"
 RUST_BASE = "ghcr.io/ycpss91255-lab/ros_node-rs:main-rust-base"
 MAIN = ".github/workflows/main.yaml"
 OLD_WORKFLOW = ".github/workflows/ci.yaml"
@@ -193,6 +195,130 @@ def t_gate_steps():
     if not re.search(r"(^|\s)just lint(\s|$)", runs):
         errs.append("gate does not run `just lint`")
     return not errs, "; ".join(errs)
+
+
+def publish_jobs(wf):
+    return {k: j for k, j in jobs(wf).items() if isinstance(j, dict) and j.get("uses") == PUBLISHER}
+
+
+def the_publish_job():
+    p = publish_jobs(load_main())
+    if len(p) != 1:
+        raise ValueError("want exactly one job calling %s, got %s" % (PUBLISHER, sorted(p)))
+    return next(iter(p.items()))
+
+
+def condition(expr):
+    cond = re.sub(r"\s+", "", str(expr or ""))
+    m = re.fullmatch(r"\$\{\{(.*)\}\}", cond)
+    return (m.group(1) if m else cond).replace('"', "'")
+
+
+def t_tag_trigger():
+    push = triggers(load_main()).get("push") or {}
+    tags = push.get("tags") or [] if isinstance(push, dict) else []
+    if isinstance(tags, str):
+        tags = [tags]
+    return "v*" in tags, "push.tags %s lacks v*" % tags
+
+
+def t_publish_job_worker():
+    p = publish_jobs(load_main())
+    return len(p) == 1, "jobs calling %s: %s (want exactly 1)" % (PUBLISHER, sorted(p))
+
+
+def t_publish_only_on_tags():
+    _, j = the_publish_job()
+    cond = condition(j.get("if"))
+    errs = []
+    terms = cond.split("&&")
+    if not any(re.fullmatch(r"startsWith\(github\.ref,'refs/tags/v?'\)", t) for t in terms):
+        errs.append("if %r does not require startsWith(github.ref, 'refs/tags/v')" % j.get("if"))
+    if "||" in cond:
+        errs.append("if %r has an || branch that can run off a tag" % j.get("if"))
+    if "refs/heads" in cond:
+        errs.append("if %r names a branch" % j.get("if"))
+    return not errs, "; ".join(errs)
+
+
+def t_publish_needs_build():
+    _, j = the_publish_job()
+    bname, _ = the_build_job()
+    return bname in needs(j), "publish job needs %s, not %s" % (needs(j), bname)
+
+
+def t_publish_inputs():
+    _, j = the_publish_job()
+    _, b = the_build_job()
+    w = j.get("with") or {}
+    errs = []
+    matrix = (j.get("strategy") or {}).get("matrix")
+    name = str(w.get("image_name", ""))
+    var = matrix_var(name)
+    if not isinstance(matrix, dict) or var is None:
+        errs.append("image_name %r is not a value of the job's own strategy.matrix" % name)
+    else:
+        if not re.fullmatch(r"\$\{\{\s*matrix\.%s\s*\}\}" % re.escape(var), name):
+            errs.append("image_name %r is not exactly ${{ matrix.%s }}" % (name, var))
+        values = matrix.get(var)
+        if not isinstance(values, list) or sorted(values) != modules():
+            errs.append("matrix.%s %r != modules with a Dockerfile %s" % (var, values, modules()))
+        ctx = str(w.get("context_path", ""))
+        if not re.fullmatch(r"modules/\$\{\{\s*matrix\.%s\s*\}\}/?" % re.escape(var), ctx):
+            errs.append("context_path %r is not modules/${{ matrix.%s }}" % (ctx, var))
+    if w.get("target") != "runtime":
+        errs.append("target %r, want runtime" % w.get("target"))
+    if str(w.get("tag_suffix", "")) != "":
+        errs.append("tag_suffix %r: the tag must be the bare version" % w.get("tag_suffix"))
+    if str(w.get("registry", "ghcr.io")) != "ghcr.io":
+        errs.append("registry %r, want ghcr.io" % w.get("registry"))
+    plats = sorted(p.strip() for p in str(w.get("platforms", "")).split(","))
+    if plats != ["linux/amd64", "linux/arm64"]:
+        errs.append("platforms %r" % w.get("platforms"))
+    bctx = str((b.get("with") or {}).get("build_contexts", "")).split()
+    if sorted(str(w.get("build_contexts", "")).split()) != sorted(bctx):
+        errs.append("build_contexts %r differ from the build job's %r" % (w.get("build_contexts"), bctx))
+    return not errs, "; ".join(errs)
+
+
+def t_publish_not_latest_on_prerelease():
+    _, j = the_publish_job()
+    latest = (j.get("with") or {}).get("is_latest", False)
+    if latest is False:
+        return True, ""
+    if latest is not True:
+        return False, "is_latest %r is neither false nor true" % latest
+    with open(VENDORED_PUBLISHER, encoding="utf-8") as f:
+        text = f.read()
+    return "release-ref.sh prerelease" in text, "is_latest true but %s has no prerelease guard" % VENDORED_PUBLISHER
+
+
+def granted(perms, scope):
+    if perms == "write-all":
+        return True
+    return isinstance(perms, dict) and perms.get(scope) == "write"
+
+
+def t_packages_write_only_on_publish():
+    wf = load_main()
+    pname, p = the_publish_job()
+    errs = []
+    if granted(wf.get("permissions"), "packages") or "permissions" not in wf:
+        errs.append("workflow-level permissions grant packages: write (or are unset)")
+    if not granted(p.get("permissions"), "packages"):
+        errs.append("publish job %s lacks packages: write" % pname)
+    for k, j in jobs(wf).items():
+        if k != pname and isinstance(j, dict) and granted(j.get("permissions"), "packages"):
+            errs.append("job %s also grants packages: write" % k)
+    return not errs, "; ".join(errs)
+
+
+def t_gate_not_on_publish():
+    g = gate_job(load_main())
+    if g is None:
+        return False, "no gate job"
+    pname, _ = the_publish_job()
+    return pname not in needs(g), "gate needs %s, which is skipped off a tag" % pname
 
 
 def t_base_version():
@@ -529,6 +655,15 @@ CHECKS = [
      t_build_inputs),
     ("a job named exactly gate: no uses, no matrix, if exactly always(), needs the build", t_gate_job),
     ("gate checks needs.*.result and runs just test and just lint", t_gate_steps),
+    ("main.yaml triggers on push of v* tags", t_tag_trigger),
+    ("exactly one job calls publish-worker@" + BASE_VERSION, t_publish_job_worker),
+    ("the publish job runs only on a refs/tags/v* ref", t_publish_only_on_tags),
+    ("the publish job needs the build job", t_publish_needs_build),
+    ("publish inputs: image_name/context_path from a modules matrix, target runtime, bare version tag, "
+     "ghcr.io, amd64+arm64, build_contexts as build", t_publish_inputs),
+    ("the publish job never marks a prerelease tag latest", t_publish_not_latest_on_prerelease),
+    ("packages: write only on the publish job", t_packages_write_only_on_publish),
+    ("gate does not need the tag-only publish job", t_gate_not_on_publish),
     (".base/.version is " + BASE_VERSION, t_base_version),
     (".base carries the just pin and installer the gate uses", t_base_subtree_tools),
     ("setup.toml first image rule is string:" + IMAGE_NAME, t_setup_toml_image_rule),
