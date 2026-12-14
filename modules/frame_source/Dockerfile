@@ -87,12 +87,15 @@ RUN apt-get update && \
         "ros-${ROS_DISTRO}-tf2-msgs" "ros-${ROS_DISTRO}-rosbag2-interfaces" && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/* && \
-    find "/opt/ros/${ROS_DISTRO}/share" -mindepth 2 -maxdepth 2 -type d -name rust -exec rm -rf {} +
+    find "/opt/ros/${ROS_DISTRO}/share" -mindepth 2 -maxdepth 2 -type d -name rust -exec rm -rf {} + && \
+    useradd --no-log-init --create-home --user-group --uid 1000 frame_source
 
 COPY --from=builder /opt/vision_interfaces/install /opt/vision_interfaces/install
 COPY --from=builder /opt/pipeline_scheduler_msgs/install /opt/pipeline_scheduler_msgs/install
 COPY --from=builder /opt/frame_source/install /opt/frame_source/install
 COPY config/frame_source.param.yaml /config/frame_source.param.yaml
+
+USER frame_source
 
 ENTRYPOINT ["/bin/bash", "-c", "source /opt/ros/${ROS_DISTRO}/setup.bash && source /opt/vision_interfaces/install/setup.bash && source /opt/pipeline_scheduler_msgs/install/setup.bash && source /opt/frame_source/install/setup.bash && exec \"$@\"", "--"]
 CMD ["ros2", "launch", "frame_source_ros", "frame_source.launch.xml", "deploy_param_file:=/config/frame_source.param.yaml"]
@@ -101,10 +104,9 @@ FROM runtime AS runtime-test
 
 COPY --from=test-tools-stage /opt/bats /opt/bats
 COPY --from=test-tools-stage /usr/lib/bats /usr/lib/bats
-RUN ln -sf /opt/bats/bin/bats /usr/local/bin/bats
 ENV BATS_LIB_PATH="/usr/lib/bats"
 
 COPY test/bats/runtime /smoke_test
 RUN set +u && source "/opt/ros/${ROS_DISTRO}/setup.bash" && \
     source /opt/frame_source/install/setup.bash && set -u && \
-    bats --print-output-on-failure /smoke_test
+    /opt/bats/bin/bats --print-output-on-failure /smoke_test
