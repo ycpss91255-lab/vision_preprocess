@@ -14,7 +14,7 @@ RUN mkdir -p /opt/vision_interfaces/src && \
         --build-base /tmp/vi_build --event-handlers console_direct- && \
     rm -rf /tmp/vi_build log src
 
-ARG PIPELINE_SCHEDULER_COMMIT="df7e69f72a659cd81cf702e8a0ce7ad72bef721d"
+ARG PIPELINE_SCHEDULER_COMMIT="4158847167b48b495e1df2d3b0a1f8440e9233cd"
 RUN mkdir -p /opt/pipeline_scheduler_msgs/src && \
     curl -fsSL "https://github.com/ycpss91255-lab/pipeline_scheduler/archive/${PIPELINE_SCHEDULER_COMMIT}.tar.gz" \
         | tar -xz -C /opt/pipeline_scheduler_msgs/src --strip-components=1 \
