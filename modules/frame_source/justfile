@@ -25,7 +25,12 @@ test *args: build-test-image
     just -f "{{dir}}/justfile" test-image
 
 test-image:
-    docker run --rm --network none -v /var/run/docker.sock:/var/run/docker.sock -v {{dir}}:/src/frame_source:ro -e MOD_SRC=/src/frame_source -e RUNTIME_IMAGE="{{runtime_image}}" -e RUNTIME_TEST_IMAGE="{{runtime_test_image}}" {{test_tools_image}} bats --print-output-on-failure /src/frame_source/test/bats/image
+    #!/usr/bin/env bash
+    set -euo pipefail
+    net="frame_source-image-{{uuid()}}"
+    docker network create --driver bridge "${net}" >/dev/null
+    trap 'docker network rm "${net}" >/dev/null' EXIT
+    docker run --rm --network "${net}" -v /var/run/docker.sock:/var/run/docker.sock -v {{dir}}:/src/frame_source:ro -e MOD_SRC=/src/frame_source -e RUNTIME_IMAGE="{{runtime_image}}" -e RUNTIME_TEST_IMAGE="{{runtime_test_image}}" {{test_tools_image}} bats --print-output-on-failure /src/frame_source/test/bats/image
 
 test-readme: build-test-image
     {{run}} -v "{{dir}}/../../README.md:/repo/README.md:ro" {{test_image}} sh test/sh/readme_test.sh /repo/README.md
