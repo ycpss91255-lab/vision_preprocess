@@ -14,7 +14,7 @@ build_once() {
   local target="$1" tag="$2" ctx="${3:-${MOD_SRC}}" key rc=0
   key="$(build_key "${tag}")"
   if [[ ! -f "${key}.status" ]]; then
-    docker build --progress plain --target "${target}" -t "${tag}" "${ctx}" >"${key}.log" 2>&1 || rc=$?
+    docker build --pull --progress plain --target "${target}" -t "${tag}" "${ctx}" >"${key}.log" 2>&1 || rc=$?
     echo "${rc}" >"${key}.status"
   fi
 }
@@ -38,7 +38,7 @@ entrypoint_of() {
 }
 
 rt_sh() {
-  docker run --rm "${RUNTIME_IMAGE}" bash -c "$1"
+  docker run --rm --network none "${RUNTIME_IMAGE}" bash -c "$1"
 }
 
 rt_exec() {
@@ -93,4 +93,13 @@ param_value() {
   done
   echo "ros2 param get ${NODE_FQN} ${name} failed: ${out}" >&2
   return 1
+}
+
+assert_isolated_network() {
+  local mode
+  mode="$(docker inspect -f '{{.HostConfig.NetworkMode}}' "$1")"
+  echo "NetworkMode=${mode}"
+  case "${mode}" in
+    "" | default | bridge | host | container:*) return 1 ;;
+  esac
 }

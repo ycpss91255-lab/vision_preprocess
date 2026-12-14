@@ -17,6 +17,17 @@ if [[ -f /opt/pipeline_scheduler_msgs/install/setup.bash ]]; then
   source /opt/pipeline_scheduler_msgs/install/setup.bash
 fi
 
+dry_run_closure() {
+  local seen="$1" recipe="$2" out sub
+  [[ " ${seen} " == *" ${recipe} "* ]] && return 0
+  out="$(cd "${RS_SRC}" && just -f "${RS_SRC}/justfile" --dry-run "${recipe}" 2>&1)" || { echo "${out}"; return 1; }
+  out="$(perl -0pe 's/`[^`]*`/BRANCH_TAG/g' <<<"${out}")"
+  echo "${out}"
+  for sub in $(grep -oE "just -f [^ ]*justfile\"? [A-Za-z_][A-Za-z0-9_-]*" <<<"${out}" | awk '{print $NF}' | sort -u); do
+    dry_run_closure "${seen} ${recipe}" "${sub}" || return 1
+  done
+}
+
 rs_stage_src() {
   if [[ ! -d "${RS_WS}/src" ]]; then
     mkdir -p "${RS_WS}/src"
