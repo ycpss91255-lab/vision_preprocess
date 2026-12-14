@@ -1,5 +1,10 @@
 *
 !Cargo.toml
 !Cargo.lock
-!core/Cargo.toml
-!ros/Cargo.toml
+!core
+!ros
+!launch
+!config
+!schema
+!test/bats/runtime
+**/target
