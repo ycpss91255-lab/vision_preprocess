@@ -36,7 +36,7 @@ networks_removed_in_teardown() {
   local dir="$1" created fns body f
   created="$(grep -lE 'docker network create' "${dir}"/*.bats "${dir}"/*.bash || true)"
   [ -n "${created}" ] || return 0
-  fns="$(cat "${dir}"/*.bats "${dir}"/*.bash | awk '/^[A-Za-z_][A-Za-z0-9_]*\(\)/{n=$1; sub(/\(\).*/, "", n)} /docker network rm/{print n}' | sort -u)"
+  fns="$(cat "${dir}"/*.bats "${dir}"/*.bash | awk '/^[A-Za-z_][A-Za-z0-9_]*\(\)/{n=$1; sub(/\(\).*/, "", n)} /docker network rm/{print n} /^}/{n=""}' | sort -u)"
   body="$(cat "${dir}"/*.bats "${dir}"/*.bash | awk '/^(teardown|teardown_file)\(\)/{t=1} t{print} /^}/{t=0}')"
   grep -q 'docker network rm' <<<"${body}" && return 0
   for f in ${fns}; do
