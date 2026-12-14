@@ -58,15 +58,92 @@ networks_removed_in_teardown() {
   assert_recipe_isolated test-readme
 }
 
-@test "network: the image suite container itself uses --network none or a dedicated network" {
+fake_docker() {
+  local bin="${BATS_TEST_TMPDIR}/fakebin"
+  mkdir -p "${bin}"
+  cat >"${bin}/docker" <<'SH'
+#!/usr/bin/env bash
+echo "$*" >>"${FAKE_DOCKER_LOG}"
+[[ "$1" == run ]] && exit "${FAKE_DOCKER_RUN_RC:-0}"
+exit 0
+SH
+  chmod +x "${bin}/docker"
+  echo "${bin}"
+}
+
+run_test_image() {
+  local bin
+  bin="$(fake_docker)"
+  export FAKE_DOCKER_LOG="${BATS_TEST_TMPDIR}/docker_$1.log" FAKE_DOCKER_RUN_RC="$2"
+  : >"${FAKE_DOCKER_LOG}"
+  (cd "${RS_SRC}" && PATH="${bin}:${PATH}" just -f "${RS_SRC}/justfile" test-image)
+}
+
+created_network() {
+  grep -E '^network create' "$1" | awk '{print $NF}'
+}
+
+assert_dedicated_bridge_lifecycle() {
+  local log="$1" net create_n run_n rm_n
+  cat "${log}"
+  net="$(created_network "${log}")"
+  [ -n "${net}" ] || { echo "no docker network create"; return 1; }
+  [ "$(grep -cE '^network create' "${log}")" -eq 1 ]
+  case "${net}" in
+    none | host | bridge | default) echo "not a dedicated network: ${net}"; return 1 ;;
+  esac
+  if grep -E '^network create' "${log}" | grep -qE -- '(--driver|-d)[= ]+'; then
+    grep -E '^network create' "${log}" | grep -qE -- '(--driver|-d)[= ]+bridge( |$)' || { echo "not a bridge network"; return 1; }
+  fi
+  create_n="$(grep -nE '^network create' "${log}" | cut -d: -f1)"
+  run_n="$(grep -nE "^run .*--network[= ]${net}( |$)" "${log}" | head -n 1 | cut -d: -f1)"
+  rm_n="$(grep -nE "^network rm( .*)? ${net}( |$)" "${log}" | tail -n 1 | cut -d: -f1)"
+  [ -n "${run_n}" ] || { echo "suite container not run on ${net}"; return 1; }
+  [ -n "${rm_n}" ] || { echo "network ${net} not removed"; return 1; }
+  [ "${create_n}" -lt "${run_n}" ]
+  [ "${run_n}" -lt "${rm_n}" ]
+}
+
+@test "network: the image suite container runs on a dedicated network, not none" {
+  local out net
+  out="$(dry_run_closure "" test-image)"
+  echo "${out}"
+  net="$(network_of "$(grep -E 'docker (container )?run( |$)' <<<"${out}" | head -n 1)")"
+  [ -n "${net}" ]
+  [ "${net}" != none ]
   assert_recipe_isolated test-image
 }
 
-@test "network: the image suite starts runtime containers only with --network none or a dedicated network" {
+@test "network: test-image creates a dedicated bridge network, runs the suite on it and removes it after a passing suite" {
+  run run_test_image pass 0
+  echo "${output}"
+  [ "${status}" -eq 0 ]
+  assert_dedicated_bridge_lifecycle "${BATS_TEST_TMPDIR}/docker_pass.log"
+}
+
+@test "network: test-image removes its dedicated network after a failing suite and still fails" {
+  run run_test_image fail 1
+  echo "${output}"
+  [ "${status}" -ne 0 ]
+  assert_dedicated_bridge_lifecycle "${BATS_TEST_TMPDIR}/docker_fail.log"
+}
+
+@test "network: each test-image run creates a network with a different name" {
+  local a b
+  run_test_image one 0
+  a="$(created_network "${BATS_TEST_TMPDIR}/docker_one.log")"
+  run_test_image two 0
+  b="$(created_network "${BATS_TEST_TMPDIR}/docker_two.log")"
+  echo "first=${a} second=${b}"
+  [ -n "${a}" ]
+  [ "${a}" != "${b}" ]
+}
+
+@test "network: the image suite starts runtime containers only with --network none" {
   local line n=0 bad=0
   while IFS= read -r line; do
     n=$((n + 1))
-    assert_isolated "${line}" || bad=1
+    [ "$(network_of "${line}")" = none ] || { echo "runtime container not on --network none: ${line}"; bad=1; }
   done < <(grep -hE 'docker (container )?(run|create)( |$)' "${IMG_DIR}"/*.bats "${IMG_DIR}"/*.bash)
   echo "image suite: ${n} docker run/create line(s)"
   [ "${n}" -ge 1 ]

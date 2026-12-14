@@ -14,7 +14,7 @@ build_once() {
   local target="$1" tag="$2" ctx="${3:-${MOD_SRC}}" key rc=0
   key="$(build_key "${tag}")"
   if [[ ! -f "${key}.status" ]]; then
-    docker build --progress plain --target "${target}" -t "${tag}" "${ctx}" >"${key}.log" 2>&1 || rc=$?
+    docker build --pull --progress plain --target "${target}" -t "${tag}" "${ctx}" >"${key}.log" 2>&1 || rc=$?
     echo "${rc}" >"${key}.status"
   fi
 }
