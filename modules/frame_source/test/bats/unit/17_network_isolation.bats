@@ -76,3 +76,48 @@ networks_removed_in_teardown() {
 @test "network: a network the image suite creates is removed in a teardown" {
   networks_removed_in_teardown "${IMG_DIR}"
 }
+
+@test "network: the teardown check rejects a network removed only in a test body after a helper that teardown calls" {
+  local d="${BATS_TEST_TMPDIR}/img"
+  mkdir -p "${d}"
+  cat >"${d}/helper.bash" <<'SH'
+log_done() {
+  echo done
+}
+SH
+  cat >"${d}/suite.bats" <<'SH'
+teardown() {
+  log_done
+}
+
+@test "x" {
+  docker network create n
+  docker network rm n
+}
+SH
+  run networks_removed_in_teardown "${d}"
+  echo "${output}"
+  [ "${status}" -ne 0 ]
+}
+
+@test "network: the teardown check accepts a network removed by a helper that teardown calls" {
+  local d="${BATS_TEST_TMPDIR}/img"
+  mkdir -p "${d}"
+  cat >"${d}/helper.bash" <<'SH'
+remove_net() {
+  docker network rm n >/dev/null 2>&1 || true
+}
+SH
+  cat >"${d}/suite.bats" <<'SH'
+teardown() {
+  remove_net
+}
+
+@test "x" {
+  docker network create n
+}
+SH
+  run networks_removed_in_teardown "${d}"
+  echo "${output}"
+  [ "${status}" -eq 0 ]
+}
