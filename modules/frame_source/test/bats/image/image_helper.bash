@@ -94,3 +94,12 @@ param_value() {
   echo "ros2 param get ${NODE_FQN} ${name} failed: ${out}" >&2
   return 1
 }
+
+assert_isolated_network() {
+  local mode
+  mode="$(docker inspect -f '{{.HostConfig.NetworkMode}}' "$1")"
+  echo "NetworkMode=${mode}"
+  case "${mode}" in
+    "" | default | bridge | host | container:*) return 1 ;;
+  esac
+}

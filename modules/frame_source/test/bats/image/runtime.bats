@@ -97,6 +97,7 @@ teardown() {
   c="$(container_name default)"
   track "${c}"
   docker run -d --name "${c}" "${RUNTIME_IMAGE}" >/dev/null
+  assert_isolated_network "${c}"
   wait_ready "${c}"
   out="$(rt_exec "${c}" "timeout 20 ros2 param list ${NODE_FQN}" 2>&1)" || { echo "${out}"; false; }
   echo "${out}"
@@ -119,6 +120,7 @@ teardown() {
   docker create --name "${c}" "${RUNTIME_IMAGE}" >/dev/null
   docker cp "${f}" "${c}:${OVERRIDE_PATH}"
   docker start "${c}" >/dev/null
+  assert_isolated_network "${c}"
   wait_ready "${c}"
   out="$(param_value "${c}" buffer_size)"
   echo "${out}"
