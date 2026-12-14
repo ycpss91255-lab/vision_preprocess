@@ -231,7 +231,8 @@ def t_publish_only_on_tags():
     _, j = the_publish_job()
     cond = condition(j.get("if"))
     errs = []
-    if not re.search(r"startsWith\(github\.ref,'refs/tags/v?'\)", cond):
+    terms = cond.split("&&")
+    if not any(re.fullmatch(r"startsWith\(github\.ref,'refs/tags/v?'\)", t) for t in terms):
         errs.append("if %r does not require startsWith(github.ref, 'refs/tags/v')" % j.get("if"))
     if "||" in cond:
         errs.append("if %r has an || branch that can run off a tag" % j.get("if"))
