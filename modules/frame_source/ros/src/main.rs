@@ -13,6 +13,8 @@ const NODE_NAME: &str = "frame_source";
 const TOLERANCE_PARAM: &str = "tolerance_ns";
 const BUFFER_SIZE_PARAM: &str = "buffer_size";
 const MAX_AGE_PARAM: &str = "max_age_ns";
+const DEPTH_ENABLED_PARAM: &str = "inputs.depth.enabled";
+const CAMERA_INFO_ENABLED_PARAM: &str = "inputs.camera_info.enabled";
 
 fn main() -> ExitCode {
     match run() {
@@ -36,12 +38,14 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let tolerance = mandatory_int(&node, TOLERANCE_PARAM)?;
     let buffer_size = mandatory_int(&node, BUFFER_SIZE_PARAM)?;
     let max_age = mandatory_int(&node, MAX_AGE_PARAM)?;
+    let depth_enabled = mandatory_bool(&node, DEPTH_ENABLED_PARAM)?;
+    let camera_info_enabled = mandatory_bool(&node, CAMERA_INFO_ENABLED_PARAM)?;
     let config = Config {
         tolerance_ns: at_least(TOLERANCE_PARAM, tolerance.get(), 0)?,
         buffer_size: at_least(BUFFER_SIZE_PARAM, buffer_size.get(), 1)?,
         max_age_ns: at_least(MAX_AGE_PARAM, max_age.get(), 0)?,
-        depth_enabled: true,
-        camera_info_enabled: true,
+        depth_enabled: depth_enabled.get(),
+        camera_info_enabled: camera_info_enabled.get(),
     };
     let hooks = Arc::new(Mutex::new(
         Hooks::new(config).map_err(|e| format!("parameter '{BUFFER_SIZE_PARAM}': {e}"))?,
@@ -73,18 +77,28 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         "color",
         feed(&hooks, &publish, Hooks::on_color),
     )?;
-    let _depth = input(
-        &node,
-        &step,
-        "depth",
-        feed(&hooks, &publish, Hooks::on_depth),
-    )?;
-    let _camera_info = input(
-        &node,
-        &step,
-        "camera_info",
-        feed(&hooks, &publish, Hooks::on_camera_info),
-    )?;
+    let _depth = depth_enabled
+        .get()
+        .then(|| {
+            input(
+                &node,
+                &step,
+                "depth",
+                feed(&hooks, &publish, Hooks::on_depth),
+            )
+        })
+        .transpose()?;
+    let _camera_info = camera_info_enabled
+        .get()
+        .then(|| {
+            input(
+                &node,
+                &step,
+                "camera_info",
+                feed(&hooks, &publish, Hooks::on_camera_info),
+            )
+        })
+        .transpose()?;
 
     {
         let hooks = Arc::clone(&hooks);
@@ -121,6 +135,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
 
 fn mandatory_int(node: &Node, name: &str) -> Result<MandatoryParameter<i64>, String> {
     node.declare_parameter::<i64>(name)
+        .mandatory()
+        .map_err(|e| format!("parameter '{name}': {e}"))
+}
+
+fn mandatory_bool(node: &Node, name: &str) -> Result<MandatoryParameter<bool>, String> {
+    node.declare_parameter::<bool>(name)
         .mandatory()
         .map_err(|e| format!("parameter '{name}': {e}"))
 }
