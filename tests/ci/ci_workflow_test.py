@@ -15,9 +15,8 @@ VENDORED_PUBLISHER = ".base/.github/workflows/publish-worker.yaml"
 RUST_BASE = "ghcr.io/ycpss91255-lab/ros_node-rs:main-rust-base"
 MAIN = ".github/workflows/main.yaml"
 OLD_WORKFLOW = ".github/workflows/ci.yaml"
-IMAGE_NAME = "vision_preprocess"
+IMAGE_RULES = ["@basename", "prefix:docker_", "suffix:_ws"]
 MODULES = ["frame_source"]
-SHARED_NAMES = {"vision", "vision_ws", "src", "ros_node-rs", "base", "template"}
 
 results = []
 
@@ -339,13 +338,12 @@ def t_setup_toml_image_rule():
     rules = re.findall(r'^\s*rule\s*=\s*"([^"]*)"', text, re.M)
     if not rules:
         return False, "no [[image.rules]] rule"
-    first = rules[0]
-    if not first.startswith("string:"):
-        return False, "first image rule %r is not a fixed string: name" % first
-    name = first[len("string:"):]
-    if name in SHARED_NAMES:
-        return False, "image name %r is shared" % name
-    return name == IMAGE_NAME, "image name %r, want %r" % (name, IMAGE_NAME)
+    if rules[0] != "@basename":
+        return False, "first image rule %r is not @basename" % rules[0]
+    fixed = [r for r in rules if r.startswith("string:")]
+    if fixed:
+        return False, "fixed string: rules %r" % fixed
+    return rules == IMAGE_RULES, "image rules %r, want %r" % (rules, IMAGE_RULES)
 
 
 def t_root_justfile():
@@ -666,7 +664,7 @@ CHECKS = [
     ("gate does not need the tag-only publish job", t_gate_not_on_publish),
     (".base/.version is " + BASE_VERSION, t_base_version),
     (".base carries the just pin and installer the gate uses", t_base_subtree_tools),
-    ("setup.toml first image rule is string:" + IMAGE_NAME, t_setup_toml_image_rule),
+    ("setup.toml image rules: @basename first, no string:, template order", t_setup_toml_image_rule),
     ("root justfile has test and lint", t_root_justfile),
     ("root just test / lint run every modules/*/justfile (probe module added)", t_root_recipes_cover_modules),
     ("root just lint runs tests/ci/comment_check.py in docker", t_lint_runs_comment_check),
