@@ -17,7 +17,7 @@ teardown() {
 
 @test "colcon builds the repo: ROS package frame_source_ros with executable frame_source" {
   require_build
-  run ros2 pkg executables frame_source_ros
+  run timeout --kill-after=5 60 ros2 pkg executables frame_source_ros
   echo "${output}"
   [ "${status}" -eq 0 ]
   grep -qx 'frame_source_ros frame_source' <<<"${output}"

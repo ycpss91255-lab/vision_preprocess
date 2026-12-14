@@ -20,7 +20,7 @@ teardown() {
     kill -KILL -- "-${LAUNCH_PID}" 2>/dev/null || kill -KILL "${LAUNCH_PID}" 2>/dev/null || true
   fi
   wait 2>/dev/null || true
-  ros2 daemon stop >/dev/null 2>&1 || true
+  timeout --kill-after=5 30 ros2 daemon stop >/dev/null 2>&1 || true
 }
 
 start_default() {
@@ -36,7 +36,7 @@ wait_ready() {
       cat "${LAUNCH_LOG}"
       return 1
     fi
-    timeout 10 ros2 run frame_source_ros node_ready "${NODE_FQN}" >/dev/null 2>&1 && return 0
+    timeout --kill-after=2 10 ros2 run frame_source_ros node_ready "${NODE_FQN}" >/dev/null 2>&1 && return 0
     sleep 1
   done
   echo "node_ready ${NODE_FQN} did not succeed within 60 s:"
@@ -59,7 +59,7 @@ wait_ready() {
   start_default
   wait_ready
   local out p
-  out="$(timeout 30 ros2 param list "${NODE_FQN}" 2>&1)" || { echo "${out}"; false; }
+  out="$(timeout --kill-after=5 30 ros2 param list "${NODE_FQN}" 2>&1)" || { echo "${out}"; false; }
   echo "${out}"
   for p in tolerance_ns buffer_size max_age_ns; do
     grep -Eq "^[[:space:]]*${p}\$" <<<"${out}" || { echo "missing param ${p}"; false; }

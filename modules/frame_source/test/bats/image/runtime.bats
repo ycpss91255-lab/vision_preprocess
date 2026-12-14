@@ -57,12 +57,12 @@ teardown() {
 
 @test "runtime image: frame_source and node_ready are installed and resolve their libraries" {
   require_built "${RUNTIME_IMAGE}"
-  run rt_sh 'ros2 pkg executables frame_source_ros'
+  run rt_sh 'timeout --kill-after=5 60 ros2 pkg executables frame_source_ros'
   echo "${output}"
   [ "${status}" -eq 0 ]
   grep -qx 'frame_source_ros frame_source' <<<"${output}"
   grep -qx 'frame_source_ros node_ready' <<<"${output}"
-  run rt_sh 'p="$(ros2 pkg prefix frame_source_ros)/lib/frame_source_ros"; ldd "${p}/frame_source" "${p}/node_ready"'
+  run rt_sh 'p="$(timeout --kill-after=5 60 ros2 pkg prefix frame_source_ros)/lib/frame_source_ros"; ldd "${p}/frame_source" "${p}/node_ready"'
   echo "${output}"
   [ "${status}" -eq 0 ]
   ! grep -q 'not found' <<<"${output}"
@@ -70,14 +70,14 @@ teardown() {
 
 @test "runtime image: launch file and default param file are installed" {
   require_built "${RUNTIME_IMAGE}"
-  run rt_sh 's="$(ros2 pkg prefix --share frame_source_ros)"; ls "${s}/launch/frame_source.launch.xml" "${s}/config/frame_source.param.yaml"'
+  run rt_sh 's="$(timeout --kill-after=5 60 ros2 pkg prefix --share frame_source_ros)"; ls "${s}/launch/frame_source.launch.xml" "${s}/config/frame_source.param.yaml"'
   echo "${output}"
   [ "${status}" -eq 0 ]
 }
 
 @test "runtime image: vision_interfaces and pipeline_scheduler_msgs overlays are available" {
   require_built "${RUNTIME_IMAGE}"
-  run rt_sh 'ros2 interface show vision_interfaces/msg/Frame >/dev/null && ros2 interface package pipeline_scheduler_msgs'
+  run rt_sh 'timeout --kill-after=5 60 ros2 interface show vision_interfaces/msg/Frame >/dev/null && timeout --kill-after=5 60 ros2 interface package pipeline_scheduler_msgs'
   echo "${output}"
   [ "${status}" -eq 0 ]
   [ -n "${output}" ]
@@ -99,7 +99,7 @@ teardown() {
   docker run -d --network none --name "${c}" "${RUNTIME_IMAGE}" >/dev/null
   assert_isolated_network "${c}"
   wait_ready "${c}"
-  out="$(rt_exec "${c}" "timeout 20 ros2 param list ${NODE_FQN}" 2>&1)" || { echo "${out}"; false; }
+  out="$(rt_exec "${c}" "timeout --kill-after=5 20 ros2 param list ${NODE_FQN}" 2>&1)" || { echo "${out}"; false; }
   echo "${out}"
   for p in "${PARAMS[@]}"; do
     grep -Eq "^[[:space:]]*${p}\$" <<<"${out}" || { echo "missing param ${p}"; false; }

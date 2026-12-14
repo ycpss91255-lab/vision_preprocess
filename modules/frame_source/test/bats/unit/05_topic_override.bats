@@ -67,15 +67,15 @@ node_topics() {
 }
 
 wait_for_endpoints() {
-  local info i
+  local info="" deadline=$((SECONDS + 30))
   SUBS="" PUBS=""
-  for i in $(seq 1 15); do
+  while ((SECONDS < deadline)); do
     if ! kill -0 "${PROBE_PID}" 2>/dev/null; then
       echo "probe exited early; log:"
       cat "${PROBE_LOG}"
       return 1
     fi
-    info="$(ros2 node info --no-daemon --spin-time 1 "${PROBE_NODE}" 2>/dev/null)" || true
+    info="$(timeout --kill-after=2 10 ros2 node info --no-daemon --spin-time 1 "${PROBE_NODE}" 2>/dev/null)" || true
     SUBS="$(node_topics Subscribers "${info}")"
     PUBS="$(node_topics Publishers "${info}")"
     if [[ -n "${SUBS}" && -n "${PUBS}" ]]; then
