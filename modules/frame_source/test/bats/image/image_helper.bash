@@ -82,11 +82,13 @@ wait_ready() {
   return 1
 }
 
+has_expected_value() {
+  grep -Eq "(^|[^0-9])${EXPECTED_VALUE}\$" <<<"$1"
+}
+
 param_value() {
-  local c="$1" name="$2" expected="$3"
-  has_expected_value() {
-    grep -Eq "(^|[^0-9])${expected}$" <<<"$1"
-  }
+  local c="$1" name="$2"
+  EXPECTED_VALUE="$3"
   wait_for_params has_expected_value rt_exec "${c}" "timeout --kill-after=2 10 ros2 param get ${NODE_FQN} ${name}"
 }
 
