@@ -27,6 +27,8 @@ setup() {
   local tag
   tag="$(awk '$1 == "build" && /--target[= ]runtime / {for (i=2;i<NF;i++) if ($i=="-t" || $i=="--tag") print $(i+1)}' "${DOCKER_LOG}" | head -1)"
   [ -n "${tag}" ]
+  echo "tag=${tag} RUNTIME_IMAGE=${RUNTIME_IMAGE}"
+  [ "${tag}" = "${RUNTIME_IMAGE}" ]
   awk -v tag="${tag}" '
     $1 == "run" || $1 == "create" {
       if ($0 !~ / --network[= ]none / || $0 !~ / --ipc[= ]private /) exit 1
@@ -52,14 +54,16 @@ assert_comparison() {
   grep -Ex "${1//./\\.} actual=($2) expected=\\1 tolerance=0" <<<"${output}"
 }
 
-@test "e2e: a wrong expected request_id reports the mismatch and exits nonzero" {
-  local copy="${BATS_TEST_TMPDIR}/frame_source"
+@test "e2e: a wrong expected request_id reports the mismatch and ends with E2E FAIL" {
+  local root="${BATS_TEST_TMPDIR}/repo"
+  local copy="${root}/modules/frame_source"
+  mkdir -p "${root}/modules"
+  cp "${MOD_SRC}/../../justfile" "${root}/justfile"
   cp -R "${MOD_SRC}" "${copy}"
   jq -e '.once.request_id | strings | length > 0' "${copy}/example/expected.json"
   jq '.once.request_id = "wrong-id"' "${MOD_SRC}/example/expected.json" >"${copy}/example/expected.json"
-  run --separate-stderr just -f "${copy}/justfile" e2e
+  run just -f "${root}/justfile" e2e
   echo "${output}"
-  echo "${stderr}"
   [ "${status}" -ne 0 ]
   grep -Ex 'once\.request_id actual=[^ ]+ expected=wrong-id tolerance=0' <<<"${output}"
   [ "${lines[-1]}" = "E2E FAIL" ]
