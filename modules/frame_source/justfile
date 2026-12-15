@@ -38,8 +38,10 @@ test-readme: build-test-image
 lint: build-image
     {{run}} {{image}} bash -c '{{ros}}cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings'
 
+[no-exit-message]
 e2e:
-    @docker build --target runtime -t {{runtime_image}} "{{dir}}" && \
+    @image="${RUNTIME_IMAGE:-{{runtime_image}}}" && \
+        docker build --target runtime -t "${image}" "{{dir}}" && \
         tar -cf - e2e.py example | docker run --rm -i --network none --ipc private -e ROS_DOMAIN_ID=144 \
-        -w /tmp {{runtime_image}} bash -ec 'tar -xf - && python3 e2e.py' && \
+        -w /tmp "${image}" bash -ec 'tar -xf - && python3 e2e.py' && \
         echo 'E2E PASS' || { echo 'E2E FAIL'; exit 1; }
