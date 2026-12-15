@@ -61,7 +61,7 @@ wait_group_gone() {
     }
     sleep 0.1
   done
-  echo "group ${pgid} still running ${limit} s after SIGINT:"
+  echo "group ${pgid} still running ${limit} s after SIG${3:-INT}:"
   ps -e -o pid=,pgid=,stat=,args= | awk -v g="${pgid}" '$2 == g'
   return 1
 }
@@ -151,4 +151,35 @@ wait_group_gone() {
     NODE_PID=""
     [ "${gone}" -eq 0 ] || { dump_node_log; false; }
   done
+}
+
+check_pre_spin_shutdown() {
+  require_build
+  local sig="$1" hook="${BATS_TEST_TMPDIR}/pre_spin_signal.so" gate="${BATS_TEST_TMPDIR}/spin"
+  local rc=0
+  cc -shared -fPIC -o "${hook}" "${RS_FIXTURES}/pre_spin_signal.c" -ldl
+  start_node env LD_PRELOAD="${hook}" TEST_READY_FILE="${READY_FILE}" TEST_SIGNAL="${sig}" TEST_ALLOW_SPIN="${gate}" \
+    "${NODE_BIN}" --ros-args -r __ns:=/t --params-file "$(repo_params)"
+  wait_ready_file
+  for _ in $(seq 1 50); do
+    grep -q "raised SIG${sig} before spin" "${NODE_LOG}" && break
+    sleep 0.1
+  done
+  grep -q "raised SIG${sig} before spin" "${NODE_LOG}" || { dump_node_log; false; }
+  sleep 1
+  touch "${gate}"
+  wait_group_gone "${NODE_PID}" 10 "${sig}" || { dump_node_log; false; }
+  wait "${NODE_PID}" || rc=$?
+  NODE_PID=""
+  echo "node exit code: ${rc}"
+  [ "${rc}" -eq 0 ]
+  [ ! -e "${READY_FILE}" ]
+}
+
+@test "shutdown before spin: SIGINT exits 0 and deletes the ready file" {
+  check_pre_spin_shutdown INT
+}
+
+@test "shutdown before spin: SIGTERM exits 0 and deletes the ready file" {
+  check_pre_spin_shutdown TERM
 }
