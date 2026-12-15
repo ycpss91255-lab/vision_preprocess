@@ -36,3 +36,25 @@ setup() {
   [ "$(cat "${key}.status")" != "0" ]
   grep -q 'forced smoke failure marker' "${key}.log" || { tail -n 40 "${key}.log"; false; }
 }
+
+run_smoke_check_after() {
+  require_built "${RUNTIME_TEST_IMAGE}"
+  run docker run --rm --network none --user 0 "${RUNTIME_TEST_IMAGE}" bash -ec "
+    $2
+    exec /opt/bats/bin/bats --tap --filter '$1' /smoke_test/"
+  echo "Smoke exit=${status}"
+  echo "${output}"
+}
+
+@test "runtime-test: ros-env names missing C typesupport libraries from ROS and both overlays" {
+  run_smoke_check_after ros-env '
+    rm "/opt/ros/${ROS_DISTRO}/lib/libstd_msgs__rosidl_typesupport_c.so"
+    for pkg in vision_interfaces pipeline_scheduler_msgs; do
+      rm "/opt/${pkg}/install/lib/lib${pkg}__rosidl_typesupport_c.so"
+    done'
+  [ "${status}" -eq 1 ]
+  grep -E '^not ok [0-9]+ .*ros-env' <<<"${output}"
+  for pkg in std_msgs vision_interfaces pipeline_scheduler_msgs; do
+    grep -F "lib${pkg}__rosidl_typesupport_c.so" <<<"${output}"
+  done
+}
