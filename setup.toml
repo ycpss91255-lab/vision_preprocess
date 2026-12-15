@@ -27,6 +27,10 @@ value = "Asia/Taipei"
 key = "BASE_IMAGE"
 value = "ghcr.io/ycpss91255-lab/ros_node-rs:main-rust-base"
 
+[[build.args]]
+key = "RUNTIME_IMAGE"
+value = "ros:humble-ros-core"
+
 [deploy]
 gpu_mode = "auto"
 gpu_count = "all"

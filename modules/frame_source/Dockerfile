@@ -1,3 +1,4 @@
+ARG RUNTIME_IMAGE="ros:humble-ros-core"
 ARG TEST_TOOLS_IMAGE="ghcr.io/ycpss91255-lab/test-tools:main"
 
 FROM ghcr.io/ycpss91255-lab/ros_node-rs:main-rust-base AS devel
@@ -77,7 +78,7 @@ RUN cd /ws && \
     find /opt/frame_source/install /opt/vision_interfaces/install /opt/pipeline_scheduler_msgs/install \
         -depth -type d -empty -delete
 
-FROM ros:humble-ros-core AS runtime
+FROM ${RUNTIME_IMAGE} AS runtime
 
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 
