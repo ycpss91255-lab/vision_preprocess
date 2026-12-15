@@ -1,0 +1,6 @@
+{
+  "request_id": "example-1",
+  "color": {"height": 2, "width": 2, "encoding": "rgb8", "step": 6, "data": [1,2,3,4,5,6,7,8,9,10,11,12]},
+  "depth": {"height": 2, "width": 2, "encoding": "16UC1", "step": 4, "data": [1,0,2,0,3,0,4,0]},
+  "camera_info": {"height": 2, "width": 2}
+}
