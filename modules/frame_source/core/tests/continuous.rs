@@ -1,4 +1,4 @@
-use frame_source_core::{Backstep, Config, FrameSource, Stamped};
+use frame_source_core::{Backstep, Config, Frame, FrameSource, Stamped};
 
 type Source = FrameSource<&'static str, &'static str, &'static str>;
 
@@ -882,4 +882,85 @@ fn camera_info_disabled_push_after_start_does_not_publish_a_set_buffered_before_
     src.start_continuous("cont");
 
     assert!(src.push_camera_info(s(100, "info-100")).is_none());
+}
+
+type TestFrame = Frame<&'static str, &'static str, &'static str>;
+type Push = fn(&mut Source, Stamped<&'static str>) -> Option<TestFrame>;
+
+fn check_backstep_window(push_first: Push, push_last: Push, newer: i64) {
+    let mut src = with_buffer(10, 10);
+    src.start_continuous("stream");
+    publish_set(&mut src, 2000);
+
+    assert_eq!(push_first(&mut src, s(1000, "old")), None);
+    for stamp in 2001..=2000 + newer {
+        assert_eq!(push_first(&mut src, s(stamp, "queued")), None);
+    }
+    assert_eq!(src.push_color(s(1000, "old")), None);
+    let frame = push_last(&mut src, s(1000, "old"));
+    if newer < 10 {
+        let frame = frame.expect("oldest retained input completes the backstep");
+        assert_eq!(frame.stamp_ns, 1000);
+        assert_eq!(frame.depth, Some("old"));
+        assert_eq!(frame.camera_info, Some("old"));
+        assert_eq!(
+            src.take_backstep(),
+            Some(Backstep {
+                previous_ns: 2000,
+                current_ns: 1000,
+            })
+        );
+        return;
+    }
+
+    assert_eq!((frame, src.take_backstep()), (None, None));
+    assert_eq!(src.push_color(s(2011, "new")), None);
+    let frame = push_last(&mut src, s(2011, "new")).expect("queued input completes the new set");
+    assert_eq!(frame.stamp_ns, 2011);
+    assert_eq!(frame.request_id, "stream");
+    assert_eq!(src.take_backstep(), None);
+}
+
+#[test]
+fn backstep_retains_depth_after_nine_newer_messages() {
+    check_backstep_window(Source::push_depth, Source::push_camera_info, 9);
+}
+
+#[test]
+fn backstep_evicts_depth_after_ten_newer_messages() {
+    check_backstep_window(Source::push_depth, Source::push_camera_info, 10);
+}
+
+#[test]
+fn backstep_rejects_depth_after_eleven_newer_messages() {
+    check_backstep_window(Source::push_depth, Source::push_camera_info, 11);
+}
+
+#[test]
+fn backstep_retains_camera_info_after_nine_newer_messages() {
+    check_backstep_window(Source::push_camera_info, Source::push_depth, 9);
+}
+
+#[test]
+fn backstep_evicts_camera_info_after_ten_newer_messages() {
+    check_backstep_window(Source::push_camera_info, Source::push_depth, 10);
+}
+
+#[test]
+fn backstep_rejects_camera_info_after_eleven_newer_messages() {
+    check_backstep_window(Source::push_camera_info, Source::push_depth, 11);
+}
+
+#[test]
+fn backstep_evicts_color_after_ten_repeated_base_stamps() {
+    let mut src = with_buffer(10, 10);
+    src.start_continuous("stream");
+    publish_set(&mut src, 2000);
+    assert_eq!(src.push_color(s(1000, "old")), None);
+    for _ in 0..10 {
+        assert_eq!(src.push_color(s(2000, "repeat")), None);
+    }
+    assert_eq!(src.push_depth(s(1000, "old")), None);
+    let frame = src.push_camera_info(s(1000, "old"));
+    assert_eq!((frame, src.take_backstep()), (None, None));
 }
