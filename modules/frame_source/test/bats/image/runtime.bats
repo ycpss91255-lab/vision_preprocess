@@ -93,25 +93,19 @@ teardown() {
 
 @test "runtime image: started with the default params the node is ready and lists its params" {
   require_built "${RUNTIME_IMAGE}"
-  local c p out
+  local c
   c="$(container_name default)"
   track "${c}"
   docker run -d --network none --name "${c}" "${RUNTIME_IMAGE}" >/dev/null
   assert_isolated_network "${c}"
   wait_ready "${c}"
-  out="$(rt_exec "${c}" "timeout --kill-after=5 20 ros2 param list ${NODE_FQN}" 2>&1)" || { echo "${out}"; false; }
-  echo "${out}"
-  for p in "${PARAMS[@]}"; do
-    grep -Eq "^[[:space:]]*${p}\$" <<<"${out}" || { echo "missing param ${p}"; false; }
-  done
-  out="$(param_value "${c}" buffer_size)"
-  echo "${out}"
-  grep -Eq '(^|[^0-9])10$' <<<"${out}"
+  wait_for_params has_runtime_params rt_exec "${c}" "timeout --kill-after=2 10 ros2 param list ${NODE_FQN}"
+  param_value "${c}" buffer_size 10
 }
 
 @test "runtime image: a param file placed at /config/frame_source.param.yaml overrides the default" {
   require_built "${RUNTIME_IMAGE}"
-  local c f out
+  local c f
   c="$(container_name override)"
   f="${BATS_TEST_TMPDIR}/frame_source.param.yaml"
   sed -E 's/^([[:space:]]*buffer_size:).*/\1 7/' "${MOD_SRC}/config/frame_source.param.yaml" >"${f}"
@@ -122,7 +116,5 @@ teardown() {
   docker start "${c}" >/dev/null
   assert_isolated_network "${c}"
   wait_ready "${c}"
-  out="$(param_value "${c}" buffer_size)"
-  echo "${out}"
-  grep -Eq '(^|[^0-9])7$' <<<"${out}"
+  param_value "${c}" buffer_size 7
 }

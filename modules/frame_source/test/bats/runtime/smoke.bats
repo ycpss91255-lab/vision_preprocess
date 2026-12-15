@@ -58,10 +58,6 @@ wait_ready() {
 @test "smoke: the ready node lists tolerance_ns, buffer_size and max_age_ns" {
   start_default
   wait_ready
-  local out p
-  out="$(timeout --kill-after=5 30 ros2 param list "${NODE_FQN}" 2>&1)" || { echo "${out}"; false; }
-  echo "${out}"
-  for p in tolerance_ns buffer_size max_age_ns; do
-    grep -Eq "^[[:space:]]*${p}\$" <<<"${out}" || { echo "missing param ${p}"; false; }
-  done
+  load param_helper
+  wait_for_params has_runtime_params timeout --kill-after=2 10 ros2 param list "${NODE_FQN}"
 }
