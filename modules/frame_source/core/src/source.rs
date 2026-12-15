@@ -37,7 +37,7 @@ impl<C: Clone, D: Clone, I: Clone> FrameSource<C, D, I> {
     }
 
     pub fn push_color(&mut self, msg: Stamped<C>) -> Option<Frame<C, D, I>> {
-        if self.is_behind_last(msg.stamp_ns) {
+        if self.is_color_backstep(msg.stamp_ns) {
             push_bounded(&mut self.behind_color, msg.clone(), self.config.buffer_size);
         }
         push_bounded(&mut self.color, msg, self.config.buffer_size);
@@ -96,6 +96,10 @@ impl<C: Clone, D: Clone, I: Clone> FrameSource<C, D, I> {
     }
 
     fn is_behind_last(&self, stamp_ns: StampNs) -> bool {
+        self.last_published_ns.is_some_and(|last| stamp_ns < last)
+    }
+
+    fn is_color_backstep(&self, stamp_ns: StampNs) -> bool {
         self.last_published_ns.is_some_and(|last| {
             stamp_ns < last && last.abs_diff(stamp_ns) > self.config.tolerance_ns
         })
