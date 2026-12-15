@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 
+import tomli
 import yaml
 
 BASE_VERSION = "v0.43.0-rc9"
@@ -636,6 +637,45 @@ def stage_body(text, name):
     return "\n".join(out)
 
 
+def check_runtime_image(args):
+    base = args.get("BASE_IMAGE", RUST_BASE)
+    if base == RUST_BASE:
+        distro = os.environ["ROS_DISTRO"]
+    else:
+        match = re.fullmatch(r"ros:([a-z]+)-.+", base)
+        if not match:
+            return False, "cannot determine ROS distro of BASE_IMAGE=%s" % base
+        distro = match.group(1)
+    expected = "ros:%s-ros-core" % distro
+    actual = args.get("RUNTIME_IMAGE")
+    return actual == expected, "BASE_IMAGE=%s, RUNTIME_IMAGE=%r, want %s" % (base, actual, expected)
+
+
+def t_setup_runtime_image():
+    with open("setup.toml", "rb") as f:
+        args = tomli.load(f)["build"]["args"]
+    return check_runtime_image({arg["key"]: arg["value"] for arg in args})
+
+
+def t_build_runtime_image():
+    _, job = the_build_job()
+    lines = job["with"].get("build_args", "").splitlines()
+    return check_runtime_image(dict(line.strip().split("=", 1) for line in lines if "=" in line))
+
+
+def t_dockerfile_runtime_image():
+    for path in module_dockerfiles():
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        if not re.search(r"^\s*FROM\s+\$\{RUNTIME_IMAGE\}\s+AS\s+runtime\s*$", text, re.M | re.I):
+            return False, "%s: expected FROM ${RUNTIME_IMAGE} AS runtime" % path
+        images = {name: base for base, name in stages(text)}
+        ok, why = check_runtime_image({"BASE_IMAGE": images["devel"], "RUNTIME_IMAGE": images["runtime"]})
+        if not ok:
+            return False, "%s: %s" % (path, why)
+    return True, ""
+
+
 def t_runtime_stages():
     errs = []
     for f in module_dockerfiles():
@@ -698,6 +738,9 @@ CHECKS = [
     ("root just test runs tests/ci/comment_check_test.py in docker", t_test_runs_comment_check_selftest),
     ("module Dockerfiles: devel, devel-test FROM devel, test-tools, runtime pair", t_stages),
     ("module Dockerfiles build on " + RUST_BASE, t_rust_base),
+    ("Dockerfile: runtime uses RUNTIME_IMAGE with a matching ros-core default", t_dockerfile_runtime_image),
+    ("setup.toml: RUNTIME_IMAGE matches the ROS distro of BASE_IMAGE", t_setup_runtime_image),
+    ("build-worker: RUNTIME_IMAGE matches the ROS distro of BASE_IMAGE", t_build_runtime_image),
     ("module Dockerfiles: COPY sources exist in the module build context", t_copy_sources_in_context),
     ("module Dockerfiles: runtime off the Rust toolchain, runtime-test FROM runtime runs the bats smoke; "
      "build_runtime not off", t_runtime_stages),
