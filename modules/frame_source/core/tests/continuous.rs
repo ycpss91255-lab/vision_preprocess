@@ -330,6 +330,117 @@ fn backstep_of_one_past_tolerance_is_published_and_reported() {
     );
 }
 
+fn continuous_at_200() -> Source {
+    let mut src = source(10);
+    src.start_continuous("cont");
+    publish_set(&mut src, 200);
+    src
+}
+
+fn assert_color_backstep(src: &mut Source, stamp_ns: i64) {
+    assert_eq!(stamp_ns, 189);
+    assert_eq!(
+        src.take_backstep(),
+        Some(Backstep {
+            previous_ns: 200,
+            current_ns: 189,
+        })
+    );
+    assert_eq!(src.take_backstep(), None);
+}
+
+#[test]
+fn backstep_threshold_applies_only_to_color() {
+    let mut src = continuous_at_200();
+    assert!(src.push_color(s(190, "color-190")).is_none());
+    assert!(src.push_depth(s(189, "depth-189")).is_none());
+    assert!(src.push_camera_info(s(189, "info-189")).is_none());
+    assert_eq!(src.take_backstep(), None);
+
+    let mut src = continuous_at_200();
+    assert!(src.push_color(s(189, "color-189")).is_none());
+    assert!(src.push_depth(s(190, "depth-190")).is_none());
+    let frame = src
+        .push_camera_info(s(190, "info-190"))
+        .expect("publish 189/190/190");
+
+    assert_eq!(frame.depth, Some("depth-190"));
+    assert_eq!(frame.camera_info, Some("info-190"));
+    assert_color_backstep(&mut src, frame.stamp_ns);
+}
+
+#[test]
+fn color_backstep_with_both_other_inputs_within_tolerance_resets_base() {
+    let mut src = continuous_at_200();
+    assert!(src.push_color(s(189, "color-189")).is_none());
+    assert!(src.push_depth(s(191, "depth-191")).is_none());
+    let frame = src
+        .push_camera_info(s(191, "info-191"))
+        .expect("publish 189/191/191");
+
+    assert_color_backstep(&mut src, frame.stamp_ns);
+    publish_set(&mut src, 190);
+    assert_eq!(src.take_backstep(), None);
+}
+
+#[test]
+fn color_backstep_with_depth_first() {
+    let mut src = continuous_at_200();
+    assert!(src.push_depth(s(190, "depth-190")).is_none());
+    assert!(src.push_color(s(189, "color-189")).is_none());
+    let frame = src
+        .push_camera_info(s(190, "info-190"))
+        .expect("publish 189/190/190 with depth first");
+
+    assert_color_backstep(&mut src, frame.stamp_ns);
+}
+
+#[test]
+fn color_backstep_with_camera_info_first() {
+    let mut src = continuous_at_200();
+    assert!(src.push_camera_info(s(191, "info-191")).is_none());
+    assert!(src.push_depth(s(191, "depth-191")).is_none());
+    let frame = src
+        .push_color(s(189, "color-189"))
+        .expect("publish 189/191/191 with camera info first");
+
+    assert_color_backstep(&mut src, frame.stamp_ns);
+}
+
+#[test]
+fn color_backstep_with_depth_disabled_and_camera_info_within_tolerance() {
+    let mut src = optional_source(false, true);
+    src.start_continuous("cont");
+    src.push_color(s(200, "color-200"));
+    assert!(src.push_camera_info(s(200, "info-200")).is_some());
+
+    assert!(src.push_color(s(189, "color-189")).is_none());
+    let frame = src
+        .push_camera_info(s(191, "info-191"))
+        .expect("publish 189/191 without depth");
+
+    assert_eq!(frame.depth, None);
+    assert_eq!(frame.camera_info, Some("info-191"));
+    assert_color_backstep(&mut src, frame.stamp_ns);
+}
+
+#[test]
+fn color_backstep_with_camera_info_disabled_and_depth_within_tolerance() {
+    let mut src = optional_source(true, false);
+    src.start_continuous("cont");
+    src.push_color(s(200, "color-200"));
+    assert!(src.push_depth(s(200, "depth-200")).is_some());
+
+    assert!(src.push_depth(s(191, "depth-191")).is_none());
+    let frame = src
+        .push_color(s(189, "color-189"))
+        .expect("publish 189/191 without camera info");
+
+    assert_eq!(frame.depth, Some("depth-191"));
+    assert_eq!(frame.camera_info, None);
+    assert_color_backstep(&mut src, frame.stamp_ns);
+}
+
 #[test]
 fn backstep_equal_to_tolerance_is_dropped_and_not_reported() {
     let mut src = source(10);
