@@ -58,3 +58,53 @@ run_smoke_check_after() {
     grep -F "lib${pkg}__rosidl_typesupport_c.so" <<<"${output}"
   done
 }
+
+run_node_ldd_with_fixture() {
+  run_smoke_check_after node-ldd "
+    cd /opt/frame_source/install/lib/frame_source_ros
+    $1"
+}
+
+@test "runtime-test: node-ldd names a missing dependency of an additional ELF executable" {
+  run_node_ldd_with_fixture '
+    mkdir extra
+    sed "s/libc[.]so[.]6/libx.so.6/g" /bin/true > extra/broken
+    chmod +x extra/broken
+    LC_ALL=C ldd extra/broken | grep "libx.so.6 => not found" >/dev/null'
+  [ "${status}" -eq 1 ]
+  grep -E '^not ok [0-9]+ .*node-ldd' <<<"${output}"
+  grep -F 'extra/broken' <<<"${output}"
+  grep -F 'libx.so.6' <<<"${output}"
+}
+
+@test "runtime-test: node-ldd names the executable and missing symbol version even when ldd succeeds" {
+  run_node_ldd_with_fixture '
+    sed "s/GLIBC_2[.]34/GLIBC_2.99/g" frame_source > newer_glibc
+    chmod +x newer_glibc
+    report="$(LC_ALL=C ldd ./newer_glibc 2>&1)"
+    grep -q "GLIBC_2[.]99.*not found" <<<"${report}"'
+  [ "${status}" -eq 1 ]
+  grep -E '^not ok [0-9]+ .*node-ldd' <<<"${output}"
+  grep -F 'newer_glibc' <<<"${output}"
+  grep -F 'GLIBC_2.99' <<<"${output}"
+}
+
+run_node_ldd_with_script() {
+  run_node_ldd_with_fixture "
+    ${1:-}
+    printf '%s\\n' '#!/bin/sh' 'exit 0' > helper.sh
+    chmod +x helper.sh"
+}
+
+@test "runtime-test: node-ldd skips an executable shell script alongside ELF executables" {
+  run_node_ldd_with_script
+  [ "${status}" -eq 0 ]
+  grep -E '^ok [0-9]+ .*node-ldd' <<<"${output}"
+}
+
+@test "runtime-test: node-ldd rejects a package with only an executable shell script" {
+  run_node_ldd_with_script 'mv ./* /tmp/'
+  [ "${status}" -eq 1 ]
+  grep -E '^not ok [0-9]+ .*node-ldd' <<<"${output}"
+  grep -F "no ELF executables under lib/frame_source_ros" <<<"${output}"
+}
