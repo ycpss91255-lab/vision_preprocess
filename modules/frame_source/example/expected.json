@@ -11,5 +11,6 @@
     "camera_info": [2,2]
   },
   "continuous": {"frames": 2, "stop_status": "DONE", "frames_after_stop": 0},
+  "evicted_depth": {"frames_after_backstep": 0},
   "rgb_only": {"depth": "empty", "camera_info": "empty"}
 }

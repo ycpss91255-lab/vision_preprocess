@@ -14,7 +14,7 @@ expected = json.loads(Path("example/expected.json").read_text())
 states = {StepStatus.STARTED: "STARTED", StepStatus.DONE: "DONE", StepStatus.FAILED: "FAILED"}
 
 
-def run(rgb_only):
+def run(rgb_only, evicted_depth=False):
     args = ["/opt/frame_source/install/lib/frame_source_ros/frame_source",
             "--ros-args", "--params-file", "/config/frame_source.param.yaml"]
     ports = {"color": Image}
@@ -40,12 +40,17 @@ def run(rgb_only):
         if ready and not ready():
             raise TimeoutError(f"frames={len(frames)} statuses={statuses}")
 
+    def publish(port, stamp_ms):
+        msg = ports[port](**sample[port])
+        msg.header.frame_id = "cam"
+        sec, ms = divmod(stamp_ms, 1000)
+        msg.header.stamp.sec = sec
+        msg.header.stamp.nanosec = ms * 1_000_000
+        pubs[port].publish(msg)
+
     def send(sec):
-        for port, pub in pubs.items():
-            msg = ports[port](**sample[port])
-            msg.header.frame_id = "cam"
-            msg.header.stamp.sec = sec
-            pub.publish(msg)
+        for port in pubs:
+            publish(port, sec * 1000)
         spin(0.3)
 
     def step(request_id, mode):
@@ -68,6 +73,20 @@ def run(rgb_only):
             spin(10, lambda: frames)
             return {"rgb_only": {p: "empty" if getattr(frames[0], p) == t() else "nonempty"
                                  for p, t in (("depth", Image), ("camera_info", CameraInfo))}}
+
+        if evicted_depth:
+            step("stream", StepCommand.CONTINUOUS)
+            send(2)
+            spin(5, lambda: frames)
+            publish("depth", 1000)
+            spin(0.3)
+            for stamp_ms in range(2001, 2011):
+                publish("depth", stamp_ms)
+                spin(0.1)
+            publish("color", 1000)
+            publish("camera_info", 1000)
+            spin(1)
+            return {"evicted_depth": {"frames_after_backstep": len(frames) - 1}}
 
         step("none", StepCommand.ONCE)
         missing = statuses[-1].detail.removeprefix("no input received for: ")
@@ -102,6 +121,8 @@ def run(rgb_only):
 actual = run(False)
 os.environ["ROS_DOMAIN_ID"] = "145"
 actual.update(run(True))
+os.environ["ROS_DOMAIN_ID"] = "146"
+actual.update(run(False, evicted_depth=True))
 for scenario, fields in actual.items():
     for key, value in fields.items():
         want = expected[scenario][key]
