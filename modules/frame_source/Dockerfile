@@ -72,6 +72,7 @@ RUN cd /ws && \
     CARGO_NET_OFFLINE=true colcon build --base-paths src --packages-up-to frame_source_ros \
         --merge-install --install-base /opt/frame_source/install --build-base /tmp/fs_build \
         --cargo-args --release --event-handlers console_direct- && \
+    awk '/^pub mod / {print $3}' /tmp/fs_build/*/release/build/ros-env-*/out/interfaces.rs | sort -u > /ros-env-packages && \
     rm -rf /tmp/fs_build /ws/log && \
     find /opt/frame_source/install /opt/vision_interfaces/install /opt/pipeline_scheduler_msgs/install \
         \( -name '*.rs' -o -name Cargo.toml -o -name Cargo.lock -o -name COLCON_IGNORE \) -delete && \
@@ -108,6 +109,7 @@ COPY --from=test-tools-stage /usr/lib/bats /usr/lib/bats
 ENV BATS_LIB_PATH="/usr/lib/bats"
 
 COPY test/bats/runtime /smoke_test
+COPY --from=builder /ros-env-packages /smoke_test/
 RUN set +u && source "/opt/ros/${ROS_DISTRO}/setup.bash" && \
     source /opt/frame_source/install/setup.bash && set -u && \
     /opt/bats/bin/bats --print-output-on-failure /smoke_test
