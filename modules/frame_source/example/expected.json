@@ -1,0 +1,15 @@
+{
+  "no_input": {
+    "status": "FAILED",
+    "detail": "color, depth, camera_info"
+  },
+  "once": {
+    "request_id": "example-1",
+    "status": "STARTED->DONE",
+    "color": [1,2,3,4,5,6,7,8,9,10,11,12],
+    "depth": [1,0,2,0,3,0,4,0],
+    "camera_info": [2,2]
+  },
+  "continuous": {"frames": 2, "stop_status": "DONE", "frames_after_stop": 0},
+  "rgb_only": {"depth": "empty", "camera_info": "empty"}
+}

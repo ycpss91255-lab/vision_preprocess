@@ -30,10 +30,16 @@ test-image:
     net="frame_source-image-{{uuid()}}"
     docker network create --driver bridge "${net}" >/dev/null
     trap 'docker network rm "${net}" >/dev/null' EXIT
-    docker run --rm --network "${net}" --ipc private -v /var/run/docker.sock:/var/run/docker.sock -v {{dir}}:/src/frame_source:ro -e MOD_SRC=/src/frame_source -e RUNTIME_IMAGE="{{runtime_image}}" -e RUNTIME_TEST_IMAGE="{{runtime_test_image}}" {{test_tools_image}} bats --print-output-on-failure /src/frame_source/test/bats/image
+    docker run --rm --network "${net}" --ipc private -v /var/run/docker.sock:/var/run/docker.sock -v "{{dir}}/../../justfile:/repo/justfile:ro" -v "{{dir}}:/repo/modules/frame_source:ro" -e MOD_SRC=/repo/modules/frame_source -e RUNTIME_IMAGE="{{runtime_image}}" -e RUNTIME_TEST_IMAGE="{{runtime_test_image}}" {{test_tools_image}} bats --print-output-on-failure /repo/modules/frame_source/test/bats/image
 
 test-readme: build-test-image
     {{run}} -v "{{dir}}/../../README.md:/repo/README.md:ro" {{test_image}} sh test/sh/readme_test.sh /repo/README.md
 
 lint: build-image
     {{run}} {{image}} bash -c '{{ros}}cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings'
+
+e2e:
+    @docker build --target runtime -t {{runtime_image}} "{{dir}}" && \
+        tar -cf - e2e.py example | docker run --rm -i --network none --ipc private -e ROS_DOMAIN_ID=144 \
+        -w /tmp {{runtime_image}} bash -ec 'tar -xf - && python3 e2e.py' && \
+        echo 'E2E PASS' || { echo 'E2E FAIL'; exit 1; }
