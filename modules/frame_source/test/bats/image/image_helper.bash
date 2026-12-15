@@ -3,7 +3,7 @@ RUNTIME_IMAGE="${RUNTIME_IMAGE:-frame_source-runtime:spec}"
 RUNTIME_TEST_IMAGE="${RUNTIME_TEST_IMAGE:-frame_source-runtime-test:spec}"
 NODE_FQN=/frame_source
 OVERRIDE_PATH=/config/frame_source.param.yaml
-PARAMS=(tolerance_ns buffer_size max_age_ns)
+load ../runtime/param_helper
 export MOD_SRC RUNTIME_IMAGE RUNTIME_TEST_IMAGE
 
 build_key() {
@@ -82,17 +82,14 @@ wait_ready() {
   return 1
 }
 
+has_expected_value() {
+  grep -Eq "(^|[^0-9])${EXPECTED_VALUE}\$" <<<"$1"
+}
+
 param_value() {
-  local c="$1" name="$2" out=""
-  for _ in $(seq 1 15); do
-    out="$(rt_exec "${c}" "timeout --kill-after=5 20 ros2 param get ${NODE_FQN} ${name}" 2>&1)" && {
-      echo "${out}"
-      return 0
-    }
-    sleep 1
-  done
-  echo "ros2 param get ${NODE_FQN} ${name} failed: ${out}" >&2
-  return 1
+  local c="$1" name="$2"
+  EXPECTED_VALUE="$3"
+  wait_for_params has_expected_value rt_exec "${c}" "timeout --kill-after=2 10 ros2 param get ${NODE_FQN} ${name}"
 }
 
 assert_isolated_network() {

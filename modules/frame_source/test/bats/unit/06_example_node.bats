@@ -160,14 +160,17 @@ for n in walk(yaml.safe_load(open(sys.argv[1]))["/**"]["ros__parameters"], ""):
   wait_for_endpoints
 }
 
+has_example_params() {
+  grep -q tolerance_ns <<<"$1" && grep -q max_age_ns <<<"$1"
+}
+
 @test "the node has no template example parameter processing.prefix" {
   start_run --params-file "$(repo_params)"
   wait_for_endpoints
-  run timeout --kill-after=5 20 ros2 param list --no-daemon "${NODE}"
+  load ../runtime/param_helper
+  run wait_for_params has_example_params timeout --kill-after=2 10 ros2 param list --no-daemon "${NODE}"
   echo "${output}"
   [ "${status}" -eq 0 ]
-  grep -q tolerance_ns <<<"${output}" || { echo "param list shows no tolerance_ns"; false; }
-  grep -q max_age_ns <<<"${output}" || { echo "param list shows no max_age_ns"; false; }
   if grep -q processing <<<"${output}"; then echo "has processing.*"; false; fi
   if grep -qE '\.data$' <<<"${output}"; then echo "has a data port parameter"; false; fi
 }
