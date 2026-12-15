@@ -101,6 +101,7 @@ rcl 本身在有兩個 `--params-file` 時，後面參數檔的值會蓋過命�
 ```sh
 just test   # bats 單元規格（colcon build、cargo test、node 端對端）、參數 lint、README 檢查
 just lint   # cargo fmt --check + cargo clippy -D warnings
+just e2e    # 用本機 build 的 runtime 映像處理 example/ 合成輸入並比對（根目錄也可執行）
 ```
 
 啟動（在 ROS 環境內，例 devel 映像）：
